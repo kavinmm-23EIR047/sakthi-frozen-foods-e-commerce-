@@ -146,6 +146,54 @@ router.get('/', async (req, res) => {
   }
 });
 
+// Google Shopping XML / Merchant Center Feed
+router.get('/google-feed', async (req, res) => {
+  try {
+    const products = await Product.find({}).lean();
+    res.set('Content-Type', 'application/xml; charset=utf-8');
+    res.set('Cache-Control', 'public, max-age=300, s-maxage=600');
+
+    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
+    xml += '<rss xmlns:g="http://base.google.com/ns/1.0" version="2.0">\n';
+    xml += '  <channel>\n';
+    xml += '    <title>Sakthi Frozen Foods</title>\n';
+    xml += '    <link>https://buy.tnmockmeat.com</link>\n';
+    xml += '    <description>Sakthi Frozen Foods and TN Mock Meat Online Store</description>\n';
+
+    for (const p of products) {
+      const id = p.code || p._id.toString();
+      const weightSuffix = p.weight ? ` (${p.weight})` : '';
+      const title = (p.name || 'Product') + weightSuffix;
+      const description = p.description || `${title} - High protein delicious frozen food from Sakthi Frozen Foods.`;
+      const link = `https://buy.tnmockmeat.com/product/${p._id.toString()}`;
+      const image = p.image || '';
+      const inStock = p.isAvailable !== false && (p.stock === undefined || p.stock > 0);
+      const availability = inStock ? 'in_stock' : 'out_of_stock';
+      const price = `${Number(p.price || 0).toFixed(2)} INR`;
+
+      xml += '    <item>\n';
+      xml += `      <g:id>${id}</g:id>\n`;
+      xml += `      <g:title><![CDATA[${title}]]></g:title>\n`;
+      xml += `      <g:description><![CDATA[${description}]]></g:description>\n`;
+      xml += `      <g:link>${link}</g:link>\n`;
+      xml += `      <g:image_link>${image}</g:image_link>\n`;
+      xml += `      <g:condition>new</g:condition>\n`;
+      xml += `      <g:availability>${availability}</g:availability>\n`;
+      xml += `      <g:price>${price}</g:price>\n`;
+      xml += `      <g:brand>Sakthi Frozen Foods</g:brand>\n`;
+      xml += `      <g:google_product_category>Food, Beverages &amp; Tobacco &gt; Food Items</g:google_product_category>\n`;
+      xml += '    </item>\n';
+    }
+
+    xml += '  </channel>\n';
+    xml += '</rss>';
+
+    return res.send(xml);
+  } catch (error) {
+    res.status(500).send('Error generating Google Merchant feed');
+  }
+});
+
 // GET single product by ID or Code (Cached via Upstash Redis)
 router.get('/:id', async (req, res) => {
   try {
