@@ -33,9 +33,12 @@ import { useToast } from '@/context/ToastContext';
 import { fetchApi, fetchCachedApi, getCachedData, setCachedData } from '@/lib/apiConfig';
 import { ProductType } from '@/lib/types';
 import { getBackendPackOptions, PackOption, getDefaultPackOptionIndex } from '@/lib/productPacks';
+import { isStrictlyVeganProduct } from '@/lib/veganProducts';
+import { ALL_RECIPES, getRecipeUrl } from '@/lib/recipesData';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import OptimizedImage from '@/components/OptimizedImage';
+import ResponsiveSlidePaginatedGrid from '@/components/ResponsiveSlidePaginatedGrid';
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -153,6 +156,18 @@ export default function ProductDetailPage() {
     if (sameCat.length > 0) return sameCat.slice(0, 4);
     return allProducts.filter((p) => p.id !== product.id).slice(0, 4);
   }, [product, allProducts]);
+
+  // Matching 100% Vegan recipes ONLY when this product is strictly vegan
+  const matchingVeganRecipes = (() => {
+    if (!product || !isStrictlyVeganProduct(product)) return [];
+    const prodCode = String(product.code || '').trim().toLowerCase();
+    const prodName = String(product.name || '').toLowerCase();
+    return ALL_RECIPES.filter(
+      (r) =>
+        (prodCode && r.matchCodes.includes(prodCode)) ||
+        r.matchKeywords.some((kw) => prodName.includes(kw.toLowerCase()))
+    ).slice(0, 6);
+  })();
 
   const handleAddToCart = () => {
     if (!product || !activePack || addingToCart) return;
@@ -697,6 +712,64 @@ export default function ProductDetailPage() {
           )}
         </div>
 
+        {/* 3.5 RECOMMENDED 100% VEGAN RECIPES FOR THIS PRODUCT */}
+        {matchingVeganRecipes.length > 0 && (
+          <div className="mt-8 bg-white rounded-3xl p-5 sm:p-7 border border-[#D4DBC9] shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#50563D] bg-[#EAF0E5] px-2.5 py-0.5 rounded-full">
+                  <ChefHat className="w-3 h-3 text-[#656B4F]" />
+                  100% Vegan Recipe Guide
+                </span>
+                <h3 className="text-lg sm:text-xl font-black text-[#1E201D] mt-1 font-poppins">
+                  Cook With {product.name}
+                </h3>
+              </div>
+              <Link
+                href="/recipes"
+                className="text-xs font-extrabold text-[#656B4F] hover:text-[#50563D] hover:underline inline-flex items-center gap-1"
+              >
+                <span>All Vegan Recipes</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
+            <ResponsiveSlidePaginatedGrid
+              items={matchingVeganRecipes}
+              desktopCols={3}
+              desktopPageSize={3}
+              mobileSlideClassName="w-[260px] xs:w-[285px] sm:w-[300px] shrink-0 snap-start"
+              itemLabel="recipes"
+              getKey={(rec) => rec.slug}
+              renderItem={(rec) => (
+                <Link
+                  href={getRecipeUrl(rec)}
+                  className="rounded-2xl border border-[#D4DBC9] bg-[#FAFAF5] hover:bg-white hover:border-[#656B4F]/60 p-3 flex items-center gap-3 transition-all group shadow-2xs h-full"
+                >
+                  <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#EAF0E5] shrink-0">
+                    <img
+                      src={rec.image}
+                      alt={rec.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <span className="text-[10px] font-black uppercase text-[#656B4F] block">
+                      {rec.category === 'cooking' ? 'Cooking' : 'Fry & Chukka'} • {rec.totalTime}
+                    </span>
+                    <h4 className="font-extrabold text-xs sm:text-sm text-[#1E201D] group-hover:text-[#50563D] line-clamp-2 leading-snug">
+                      {rec.title}
+                    </h4>
+                    <span className="text-[11px] font-black text-[#50563D] inline-flex items-center gap-0.5">
+                      Step-by-step guide <ChevronRight className="w-3 h-3" />
+                    </span>
+                  </div>
+                </Link>
+              )}
+            />
+          </div>
+        )}
+
         {/* 4. RELATED PRODUCTS FROM BACKEND CATEGORY */}
         {relatedProducts.length > 0 && (
           <div className="mt-10 space-y-5">
@@ -716,8 +789,14 @@ export default function ProductDetailPage() {
               </Link>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-              {relatedProducts.map((rel) => {
+            <ResponsiveSlidePaginatedGrid
+              items={relatedProducts}
+              desktopCols={4}
+              desktopPageSize={4}
+              mobileSlideClassName="w-[185px] xs:w-[205px] sm:w-[220px] shrink-0 snap-start"
+              itemLabel="related products"
+              getKey={(rel) => rel.id}
+              renderItem={(rel) => {
                 const mrp = rel.mrp ?? Math.round(rel.price * 1.25);
                 const disc = mrp > rel.price ? Math.round(((mrp - rel.price) / mrp) * 100) : 0;
                 const handleRelClick = () => {
@@ -730,11 +809,10 @@ export default function ProductDetailPage() {
                 };
                 return (
                   <div
-                    key={rel.id}
                     onClick={handleRelClick}
                     onMouseEnter={handleRelPrefetch}
                     onTouchStart={handleRelPrefetch}
-                    className="p-3 rounded-2xl bg-white border border-[#D4DBC9] hover:border-[#656B4F]/50 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group active:scale-[0.98]"
+                    className="p-3 rounded-2xl bg-white border border-[#D4DBC9] hover:border-[#656B4F]/50 shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col justify-between group active:scale-[0.98] h-full"
                   >
                     <div>
                       <div className="relative aspect-square rounded-xl overflow-hidden bg-[#EAF0E5] mb-2.5">
@@ -764,8 +842,8 @@ export default function ProductDetailPage() {
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              }}
+            />
           </div>
         )}
 

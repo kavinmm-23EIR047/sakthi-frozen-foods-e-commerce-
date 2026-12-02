@@ -45,10 +45,11 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const category = searchParams.get('category') || '';
   const search = searchParams.get('search') || '';
+  const veganOnly = searchParams.get('vegan') === 'true' || searchParams.get('veganOnly') === 'true';
   const page = parseInt(searchParams.get('page') || '1', 10);
   const limit = parseInt(searchParams.get('limit') || '0', 10);
 
-  const cacheKey = `next:prod:${category.toLowerCase().trim()}:${search.toLowerCase().trim()}:${page}:${limit}`;
+  const cacheKey = `next:prod:${category.toLowerCase().trim()}:${search.toLowerCase().trim()}:${veganOnly ? 'vegan' : 'all'}:${page}:${limit}`;
   const cached = productCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return new NextResponse(cached.data, {
@@ -68,8 +69,15 @@ export async function GET(request: Request) {
     }
 
     const query: any = {};
+    const andFilters: any[] = [];
     if (category && category !== 'All') {
-      query.category = category;
+      andFilters.push({ category });
+    }
+    if (veganOnly) {
+      const nonVeganRegex = /(cheese|paneer|dairy|butter|ghee|curd|yogurt|milk|cream|whey|casein|egg|honey|mayo)/i;
+      andFilters.push({ category: { $regex: /VEGAN/i } });
+      andFilters.push({ name: { $not: nonVeganRegex } });
+      andFilters.push({ description: { $not: nonVeganRegex } });
     }
     if (search && search.trim()) {
       const cleanSearch = search.trim();
@@ -92,7 +100,12 @@ export async function GET(request: Request) {
         });
       }
 
-      query.$or = searchConditions;
+      andFilters.push({ $or: searchConditions });
+    }
+    if (andFilters.length === 1) {
+      Object.assign(query, andFilters[0]);
+    } else if (andFilters.length > 1) {
+      query.$and = andFilters;
     }
     
     let productQuery = Product.find(query)

@@ -14,7 +14,6 @@ export interface PackOption {
 export function cleanBaseProductName(name: string): string {
   if (!name) return '';
   return name
-    .toUpperCase()
     .replace(/\b(RETAIL PACK|RETAIL|REGULAR PACK|REGULAR|BULK PACK|BULK|CONSUMER PACK|CONSUMER|FOODSERVICE|ALTERNATIVE|ALTERNATIVES)\b/g, '')
     .replace(/\s*\([^)]*\)/g, '')
     .replace(/\s*-\s*\d+(\.\d+)?\s*(KG|GRM|GM|G|KILO|GRAMS?)\b/gi, '')

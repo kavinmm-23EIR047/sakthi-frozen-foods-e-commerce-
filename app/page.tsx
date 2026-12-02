@@ -6,6 +6,7 @@ import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import TransparentPattyGraphic from '@/components/TransparentPattyGraphic';
+import ResponsiveSlidePaginatedGrid from '@/components/ResponsiveSlidePaginatedGrid';
 import SeoCoverageSection from '@/components/SeoCoverageSection';
 import GoogleReviewSummary, { GoogleGIcon, GOOGLE_MAPS_REVIEW_URL } from '@/components/GoogleReviewSummary';
 import { useCart } from '@/context/CartContext';
@@ -13,6 +14,12 @@ import { useToast } from '@/context/ToastContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { ProductType } from '@/lib/types';
 import { fetchApi, fetchCachedApi, getCachedData, setCachedData } from '@/lib/apiConfig';
+import {
+  ALL_RECIPES,
+  RECIPE_PROTEINS,
+  getRecipesByProtein,
+} from '@/lib/recipesData';
+import { filterVeganProducts } from '@/lib/veganProducts';
 import {
   LayoutGrid,
   ShieldCheck,
@@ -214,45 +221,74 @@ const FAQS = [
   },
 ];
 
-// Recipes Data
-const RECIPES = [
+// Vegan Food Category Cards for Home Page Recipe Showcase (each card has a 100% unique photo)
+const VEGAN_RECIPE_CATEGORY_CARDS = [
   {
-    title: 'Mock Mutton Pepper Chukka',
-    time: '20 Mins',
-    difficulty: 'Easy',
-    image: '/assets/0e18a4d9-5d57-4c36-8768-8e7d790a4b5d.jpg',
-    category: 'Mock Mutton',
-    product: 'Mock Mutton',
-    tip: 'Pan-fry with curry leaves, sliced onion, crushed pepper and a squeeze of lemon. Add the product near the end so it stays juicy.',
+    id: 'chicken' as const,
+    title: 'Veg Chicken Recipes',
+    subtitle: 'Biryani · Pepper · Chettinad · Kanthari · Pallipalayam · 65',
+    image: '/assets/recipes/veg-chicken-biryani.jpg',
+    href: '/recipes/chicken',
   },
   {
-    title: 'Plant Mutton Dum Biryani',
-    time: '35 Mins',
-    difficulty: 'Medium',
-    image: '/assets/plant-mutton-dum-biryani.png',
-    category: '',
-    product: 'Mock Mutton',
-    tip: 'Brown the mock meat with biryani masala first, layer with ¾-cooked basmati rice, then steam covered on low heat until fragrant.',
+    id: 'mutton' as const,
+    title: 'Veg Mutton Recipes',
+    subtitle: 'Dum Biryani · Pepper Chukka · Chettinad Mutton Gravy',
+    image: '/assets/recipes/veg-mutton-chukka.jpg',
+    href: '/recipes/mutton',
   },
   {
-    title: 'Veg Chicken Cutlet Chaat',
-    time: '15 Mins',
-    difficulty: 'Easy',
-    image: '/assets/928db126-f62c-4d88-a874-f3d8c08d68bd.jpg',
-    category: 'Veg Chicken Cutlet',
-    product: 'Veg Chicken Cutlet',
-    tip: 'Cook cutlets until crisp on both sides. Top with chopped onion, coriander, a little yogurt chutney and chaat masala.',
+    id: 'fish' as const,
+    title: 'Veg Fish & Vanjaram',
+    subtitle: 'Meen Kulambu · Chennai Vanjaram Tawa Fish Fry',
+    image: '/assets/recipes/veg-fish-tawa-fry.jpg',
+    href: '/recipes/fish',
   },
   {
-    title: 'Crispy Corn Cheese Ball Bites',
-    time: '10 Mins',
-    difficulty: 'Easy',
-    image: '/assets/813a46d7-0030-47c9-af6a-3db11c6edbc7.jpg',
-    category: 'Corn Cheese Balls',
-    product: 'Corn Cheese Balls',
-    tip: 'Cook from frozen in hot oil or an air fryer until golden and crisp. Rest briefly, then serve with mint chutney or tomato dip.',
+    id: 'prawn' as const,
+    title: 'Veg Prawn Recipes',
+    subtitle: 'Eral Kuzhambu · South Indian Prawn Pepper Varuval',
+    image: '/assets/recipes/veg-prawn-varuval.jpg',
+    href: '/recipes/prawn',
+  },
+  {
+    id: 'liver' as const,
+    title: 'Veg Liver Recipes',
+    subtitle: 'South Indian Pepper Liver Masala Semi-Gravy',
+    image:
+      'https://res.cloudinary.com/q4rjd6rf/image/upload/f_auto,q_auto:good/v1/sakthi-frozen-foods/products/yyqtudool7vrsi2nnvgr?_a=BAMAROGo0',
+    href: '/recipes/liver',
+  },
+  {
+    id: 'starters' as const,
+    title: 'Vegan Starters & Cutlets',
+    subtitle: 'Nuggets · Lollipops · Cutlet Chaat · Kheema Pepper Toss',
+    image: '/assets/recipes/veg-starters-platter.jpg',
+    href: '/recipes/starters',
   },
 ];
+
+const VEGAN_MEAT_SHOWCASE_ORDER = [
+  { key: 'veg chicken', label: 'Veg Chicken', recipeUrl: '/recipes/cooking/chicken', recipeLabel: '7 Recipes' },
+  { key: 'veg mutton', label: 'Veg Mutton', recipeUrl: '/recipes/fry/mutton', recipeLabel: 'Chukka & Biryani' },
+  { key: 'veg prawn', label: 'Veg Prawn', recipeUrl: '/recipes/fry/prawn', recipeLabel: 'Varuval & Curry' },
+  { key: 'veg fish', label: 'Veg Fish', recipeUrl: '/recipes/cooking/fish', recipeLabel: 'Meen Kulambu' },
+  { key: 'veg liver', label: 'Veg Liver', recipeUrl: '/recipes/cooking/liver', recipeLabel: 'Pepper Masala' },
+  { key: 'veg vanjaram', label: 'Vanjaram Fish', recipeUrl: '/recipes/fry/fish', recipeLabel: 'Tawa Fry' },
+  { key: 'veg kulambu fish', label: 'Kulambu Fish', recipeUrl: '/recipes/cooking/fish', recipeLabel: 'Fish Curry' },
+];
+
+function getVeganShowcaseMeta(name: string) {
+  const n = (name || '').toLowerCase();
+  if (n.includes('vanjaram')) return VEGAN_MEAT_SHOWCASE_ORDER[5];
+  if (n.includes('kulambu')) return VEGAN_MEAT_SHOWCASE_ORDER[6];
+  if (n.includes('chicken')) return VEGAN_MEAT_SHOWCASE_ORDER[0];
+  if (n.includes('mutton')) return VEGAN_MEAT_SHOWCASE_ORDER[1];
+  if (n.includes('prawn')) return VEGAN_MEAT_SHOWCASE_ORDER[2];
+  if (n.includes('fish')) return VEGAN_MEAT_SHOWCASE_ORDER[3];
+  if (n.includes('liver')) return VEGAN_MEAT_SHOWCASE_ORDER[4];
+  return null;
+}
 
 interface PackDetail {
   type: 'regular' | 'retail';
@@ -501,6 +537,7 @@ export default function StorefrontHomePage() {
   const [heroDishIndex, setHeroDishIndex] = useState(0);
   const [isHeroHovered, setIsHeroHovered] = useState(false);
   const [topProducts, setTopProducts] = useState<UnifiedProduct[]>([]);
+  const [veganMeatShowcase, setVeganMeatShowcase] = useState<ProductType[]>([]);
   const featuredProducts = topProducts.filter((product) => product.isPopular);
   const [categoriesList, setCategoriesList] = useState<CategoryItem[]>(DEFAULT_HOMEPAGE_CATEGORIES);
   const [reviews, setReviews] = useState<ReviewType[]>(HARDCODED_GOOGLE_REVIEWS);
@@ -510,8 +547,13 @@ export default function StorefrontHomePage() {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   const categoryScrollRef = useRef<HTMLDivElement>(null);
+  const veganShowcaseScrollRef = useRef<HTMLDivElement>(null);
   const productScrollRef = useRef<HTMLDivElement>(null);
   const recipeScrollRef = useRef<HTMLDivElement>(null);
+
+  const [veganShowcasePage, setVeganShowcasePage] = useState(1);
+  const [bestSellersPage, setBestSellersPage] = useState(1);
+  const [recipeCategoryPage, setRecipeCategoryPage] = useState(1);
 
   // Pointer / Touch Drag State for Category Carousel on Tab and Mobile
   const [isDraggingCategory, setIsDraggingCategory] = useState(false);
@@ -567,11 +609,37 @@ export default function StorefrontHomePage() {
     return () => clearInterval(interval);
   }, [isHeroHovered]);
 
+  const buildVeganMeatShowcaseList = (rawList: ProductType[]) => {
+    const strictVegan = filterVeganProducts(rawList);
+    // Focus on VEGAN MEAT cuts (Veg Chicken, Veg Mutton, Veg Prawn, Veg Fish, Veg Liver, Vanjaram, Kulambu Fish)
+    const meatCuts = strictVegan.filter((p) => {
+      const cat = String(p.category || '').toUpperCase();
+      return cat.includes('VEGAN MEAT');
+    });
+    const priorityRank = (name: string) => {
+      const n = (name || '').toLowerCase();
+      if (n === 'veg chicken' || n.startsWith('veg chicken')) return 1;
+      if (n === 'veg mutton' || n.startsWith('veg mutton')) return 2;
+      if (n.includes('prawn')) return 3;
+      if (n === 'veg fish') return 4;
+      if (n.includes('liver')) return 5;
+      if (n.includes('vanjaram')) return 6;
+      if (n.includes('kulambu')) return 7;
+      return 9;
+    };
+    return [...meatCuts].sort((a, b) => {
+      const rankDiff = priorityRank(a.name) - priorityRank(b.name);
+      if (rankDiff !== 0) return rankDiff;
+      return (a.code || '').localeCompare(b.code || '');
+    });
+  };
+
   useEffect(() => {
     // 1. Instant Cache Hydration on Client (runs after initial hydration match)
     const cachedProds = getCachedData<ProductType[]>('home_products_cache') || getCachedData<ProductType[]>('shop_products_cache');
     if (cachedProds && Array.isArray(cachedProds) && cachedProds.length > 0) {
       setTopProducts(processUniqueProducts(cachedProds));
+      setVeganMeatShowcase(buildVeganMeatShowcaseList(cachedProds));
       setLoading(false);
     }
     const cachedCats = getCachedData<any[]>('home_cats_cache') || getCachedData<any[]>('shop_categories_cache');
@@ -595,7 +663,7 @@ export default function StorefrontHomePage() {
         // Disabled remote reviews fetching to use the 7 authentic hardcoded Google reviews.
         // If live API fetching is needed later, uncomment the review fetcher.
         const [prodRes, catRes] = await Promise.all([
-          fetchCachedApi<ProductType[]>('/products', { cacheKey: 'home_products_cache', ttlMs: 120000 }),
+          fetchCachedApi<ProductType[]>('/products?limit=100', { cacheKey: 'home_products_cache', ttlMs: 120000 }),
           fetchCachedApi<any[]>('/categories', { cacheKey: 'home_cats_cache', ttlMs: 180000 }),
           // fetchCachedApi<ReviewType[]>('/reviews', { cacheKey: 'home_revs_cache', ttlMs: 120000 }),
         ]);
@@ -603,6 +671,7 @@ export default function StorefrontHomePage() {
         if (prodRes.success && Array.isArray(prodRes.data)) {
           const processed = processUniqueProducts(prodRes.data);
           setTopProducts(processed);
+          setVeganMeatShowcase(buildVeganMeatShowcaseList(prodRes.data));
         }
 
         if (catRes.success && Array.isArray(catRes.data) && catRes.data.length > 0) {
@@ -663,6 +732,26 @@ export default function StorefrontHomePage() {
     if (ref.current) {
       const scrollAmount = direction === 'left' ? -300 : 300;
       ref.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+    }
+  };
+
+  const handleCarouselOrPageNav = (
+    ref: React.RefObject<HTMLDivElement | null>,
+    currentPage: number,
+    setPage: React.Dispatch<React.SetStateAction<number>>,
+    totalPages: number,
+    direction: 'left' | 'right'
+  ) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      scrollContainer(ref, direction);
+      return;
+    }
+    const safePages = Math.max(1, totalPages);
+    const clamped = Math.min(currentPage, safePages);
+    if (direction === 'left') {
+      setPage(clamped > 1 ? clamped - 1 : safePages);
+    } else {
+      setPage(clamped < safePages ? clamped + 1 : 1);
     }
   };
 
@@ -1082,7 +1171,7 @@ export default function StorefrontHomePage() {
                       <Utensils className="w-3 h-3 text-[#656B4F]" />
                       <span>Raw Cooking Base</span>
                     </div>
-                    <span className="font-script text-base text-[#50563D] font-bold">Chef's Choice 🌿</span>
+                    <span className="font-script text-base text-[#50563D] font-bold">Chef&apos;s Choice 🌿</span>
                   </div>
 
                   <div>
@@ -1160,6 +1249,231 @@ export default function StorefrontHomePage() {
         </section>
 
         {/* ========================================================================= */}
+        {/* 3.5. 100% VEGAN MOCK MEAT SHOWCASE (CHICKEN, MUTTON, PRAWN, FISH & LIVER) */}
+        {/* ========================================================================= */}
+        <section className="py-8 md:py-12 site-shell">
+          <div className="bg-gradient-to-br from-[#F3F8EE] via-[#FAFDF7] to-[#EAF2E3] rounded-[28px] sm:rounded-[36px] border border-[#D4DBC9] p-5 sm:p-7 lg:p-9 shadow-xs space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#50563D] text-white text-[10px] font-black uppercase tracking-wider mb-2 shadow-2xs">
+                  <Leaf className="w-3 h-3 text-[#A9F2B7]" />
+                  <span>100% Pure Vegan Meat Lineup</span>
+                </div>
+                <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-[#1E201D] tracking-tight font-display">
+                  Veg Chicken, Mutton, Prawn, Fish &amp; Liver
+                </h2>
+                <p className="text-xs sm:text-sm text-[#555C52] mt-0.5">
+                  Strictly 100% vegan plant-protein cuts from our backend—zero cholesterol, zero dairy, ready to cook.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                <Link
+                  href="/recipes"
+                  className="text-xs sm:text-sm font-black text-[#50563D] hover:text-[#3E442F] flex items-center gap-1 transition-colors px-3.5 py-1.5 rounded-full bg-white hover:bg-[#EAF0E5] border border-[#656B4F]/25 shadow-2xs whitespace-nowrap"
+                >
+                  <ChefHat className="w-3.5 h-3.5 text-[#656B4F]" />
+                  <span>Cooking Guides</span>
+                </Link>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCarouselOrPageNav(
+                        veganShowcaseScrollRef,
+                        veganShowcasePage,
+                        setVeganShowcasePage,
+                        Math.max(1, Math.ceil(veganMeatShowcase.length / 4)),
+                        'left'
+                      )
+                    }
+                    className="w-8 h-8 rounded-full border border-[#D4DBC9] bg-white hover:bg-[#EAF0E5] flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95 cursor-pointer"
+                    aria-label="Previous vegan products"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  {veganMeatShowcase.length > 4 && (
+                    <span className="hidden lg:inline-block text-[11px] font-black text-[#50563D] px-1">
+                      {Math.min(veganShowcasePage, Math.max(1, Math.ceil(veganMeatShowcase.length / 4)))}/
+                      {Math.max(1, Math.ceil(veganMeatShowcase.length / 4))}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCarouselOrPageNav(
+                        veganShowcaseScrollRef,
+                        veganShowcasePage,
+                        setVeganShowcasePage,
+                        Math.max(1, Math.ceil(veganMeatShowcase.length / 4)),
+                        'right'
+                      )
+                    }
+                    className="w-8 h-8 rounded-full border border-[#D4DBC9] bg-white hover:bg-[#EAF0E5] flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95 cursor-pointer"
+                    aria-label="Next vegan products"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <ResponsiveSlidePaginatedGrid
+              items={veganMeatShowcase}
+              loading={loading && veganMeatShowcase.length === 0}
+              skeletonCount={4}
+              desktopCols={4}
+              desktopPageSize={4}
+              mobileSlideClassName="w-[230px] xs:w-[248px] shrink-0 snap-start"
+              page={veganShowcasePage}
+              onPageChange={setVeganShowcasePage}
+              mobileScrollRef={veganShowcaseScrollRef}
+              showMobileNav={false}
+              itemLabel="vegan cuts"
+              getKey={(vp, idx) => vp.id || (vp as any)._id || vp.code || `vm-${idx}`}
+              renderSkeleton={() => (
+                <div className="bg-white rounded-2xl border border-[#D4DBC9] p-3.5 animate-pulse space-y-3">
+                  <div className="w-full aspect-square rounded-xl bg-stone-200" />
+                  <div className="h-4 bg-stone-200 rounded w-3/4" />
+                  <div className="h-3 bg-stone-200 rounded w-full" />
+                  <div className="h-9 bg-stone-200 rounded-xl w-full" />
+                </div>
+              )}
+              renderItem={(vp) => {
+                  const vpId = vp.id || (vp as any)._id || '';
+                  const meta = getVeganShowcaseMeta(vp.name);
+                  const weight = vp.weight || '1 KG';
+                  const mrp = vp.mrp ?? Math.round(vp.price * 1.25);
+                  const discount = mrp > vp.price ? Math.round(((mrp - vp.price) / mrp) * 100) : 0;
+                  const outOfStock =
+                    vp.isAvailable === false || (vp.isAvailable === undefined && vp.stock <= 0);
+                  const cartItem = cart.find(
+                    (item) => item.productId === vpId && (item.weight === weight || !item.weight)
+                  );
+                  const inCartQty = cartItem ? cartItem.quantity : 0;
+
+                  return (
+                    <div className="bg-white rounded-2xl border border-[#D4DBC9] hover:border-[#656B4F]/60 shadow-2xs hover:shadow-md transition-all p-3.5 flex flex-col justify-between group h-full">
+                      <div>
+                        <Link
+                          href={`/product/${vpId}`}
+                          onClick={() => setCachedData(`product_detail_${vpId}`, vp)}
+                          className="block relative w-full aspect-square rounded-xl overflow-hidden bg-[#EAF0E5] mb-3 border border-stone-100"
+                        >
+                          <img
+                            src={vp.image}
+                            alt={vp.name}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                          <span className="absolute top-2 left-2 bg-[#50563D]/95 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1">
+                            <Leaf className="w-2.5 h-2.5 text-[#A9F2B7]" /> 100% Vegan
+                          </span>
+                          {discount > 0 && (
+                            <span className="absolute top-2 right-2 bg-[#E06A26] text-white text-[9px] font-black px-2 py-0.5 rounded-full">
+                              {discount}% OFF
+                            </span>
+                          )}
+                          <span className="absolute bottom-2 left-2 bg-white/95 text-[#1E201D] text-[10px] font-black px-2 py-0.5 rounded-md shadow-2xs">
+                            {weight}
+                          </span>
+                        </Link>
+
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-[10px] font-bold text-[#656B4F] uppercase tracking-wider truncate">
+                            {vp.category}
+                          </span>
+                          {meta && (
+                            <Link
+                              href={meta.recipeUrl}
+                              className="text-[10px] font-black text-[#50563D] bg-[#EAF0E5] hover:bg-[#50563D] hover:text-white px-2 py-0.5 rounded-full transition-colors whitespace-nowrap shrink-0"
+                            >
+                              {meta.recipeLabel} →
+                            </Link>
+                          )}
+                        </div>
+
+                        <Link
+                          href={`/product/${vpId}`}
+                          onClick={() => setCachedData(`product_detail_${vpId}`, vp)}
+                        >
+                          <h3 className="font-black text-sm sm:text-base text-[#1E201D] group-hover:text-[#50563D] transition-colors truncate">
+                            {vp.name}
+                          </h3>
+                        </Link>
+                        <p className="text-xs text-[#61665D] line-clamp-2 mt-1 min-h-[32px] leading-relaxed">
+                          {vp.description}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 pt-2.5 border-t border-stone-100 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="font-black text-base text-[#1E201D]">₹{vp.price}</span>
+                            {mrp > vp.price && (
+                              <span className="text-[11px] text-stone-400 line-through">₹{mrp}</span>
+                            )}
+                          </div>
+                          {outOfStock ? (
+                            <span className="text-[9px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
+                              Out of Stock
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> In Stock
+                            </span>
+                          )}
+                        </div>
+
+                        {outOfStock ? (
+                          <button
+                            type="button"
+                            disabled
+                            className="w-full py-2.5 rounded-xl bg-stone-200 text-stone-500 text-xs font-bold cursor-not-allowed"
+                          >
+                            Out of Stock
+                          </button>
+                        ) : inCartQty > 0 ? (
+                          <div className="w-full flex items-center justify-between bg-[#50563D] text-white rounded-xl p-1">
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(vpId, weight, inCartQty - 1)}
+                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/20 cursor-pointer"
+                              aria-label="Decrease quantity"
+                            >
+                              <Minus className="w-3.5 h-3.5 stroke-[3]" />
+                            </button>
+                            <span className="text-xs font-black">{inCartQty} in cart</span>
+                            <button
+                              type="button"
+                              onClick={() => updateQuantity(vpId, weight, inCartQty + 1)}
+                              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/20 cursor-pointer"
+                              aria-label="Increase quantity"
+                            >
+                              <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              addToCart({ ...vp, id: vpId, weight }, 1);
+                              showToast(`Added ${vp.name} (${weight}) to cart`, 'success');
+                            }}
+                            className="w-full py-2.5 rounded-xl bg-[#656B4F] hover:bg-[#50563D] text-white text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                          >
+                            <ShoppingBag className="w-3.5 h-3.5" />
+                            <span>Add to Cart</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }}
+            />
+          </div>
+        </section>
+
+        {/* ========================================================================= */}
         {/* 4. FEATURED PRODUCTS SECTION */}
         {/* ========================================================================= */}
         <section className="py-10 md:py-14 site-shell">
@@ -1183,15 +1497,42 @@ export default function StorefrontHomePage() {
               </Link>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
-                  onClick={() => scrollContainer(productScrollRef, 'left')}
-                  className="w-8 h-8 rounded-full border border-stone-200 bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95"
+                  type="button"
+                  onClick={() =>
+                    handleCarouselOrPageNav(
+                      productScrollRef,
+                      bestSellersPage,
+                      setBestSellersPage,
+                      Math.max(1, Math.ceil(featuredProducts.filter((p) => p.isAvailable !== false).length / 4)),
+                      'left'
+                    )
+                  }
+                  className="w-8 h-8 rounded-full border border-stone-200 bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95 cursor-pointer"
                   aria-label="Previous products"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
+                {featuredProducts.filter((p) => p.isAvailable !== false).length > 4 && (
+                  <span className="hidden lg:inline-block text-[11px] font-black text-[#50563D] px-1">
+                    {Math.min(
+                      bestSellersPage,
+                      Math.max(1, Math.ceil(featuredProducts.filter((p) => p.isAvailable !== false).length / 4))
+                    )}
+                    /{Math.max(1, Math.ceil(featuredProducts.filter((p) => p.isAvailable !== false).length / 4))}
+                  </span>
+                )}
                 <button
-                  onClick={() => scrollContainer(productScrollRef, 'right')}
-                  className="w-8 h-8 rounded-full border border-stone-200 bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95"
+                  type="button"
+                  onClick={() =>
+                    handleCarouselOrPageNav(
+                      productScrollRef,
+                      bestSellersPage,
+                      setBestSellersPage,
+                      Math.max(1, Math.ceil(featuredProducts.filter((p) => p.isAvailable !== false).length / 4)),
+                      'right'
+                    )
+                  }
+                  className="w-8 h-8 rounded-full border border-stone-200 bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95 cursor-pointer"
                   aria-label="Next products"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -1200,43 +1541,43 @@ export default function StorefrontHomePage() {
             </div>
           </div>
 
-          <div
-            ref={productScrollRef}
-            className="flex sm:grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 overflow-x-auto pb-4 sm:pb-0 snap-x snap-mandatory scrollbar-none scrollbar-hide no-scrollbar"
-          >
-            {loading && topProducts.length === 0 ? (
-              [1, 2, 3, 4].map((n) => (
-                <div
-                  key={n}
-                  className="bg-white rounded-2xl border border-stone-200/70 p-3.5 flex flex-col justify-between w-[220px] xs:w-[240px] sm:w-auto shrink-0 snap-start animate-pulse space-y-3"
-                >
-                  <div className="w-full aspect-square rounded-xl bg-stone-200" />
-                  <div className="space-y-2">
-                    <div className="h-4 bg-stone-200 rounded w-3/4" />
-                    <div className="h-3 bg-stone-200 rounded w-full" />
-                    <div className="flex justify-between items-center pt-2">
-                      <div className="h-4 bg-stone-200 rounded w-1/3" />
-                      <div className="h-4 bg-stone-200 rounded w-1/4" />
-                    </div>
-                  </div>
-                  <div className="h-9 bg-stone-200 rounded-xl w-full" />
-                </div>
-              ))
-            ) : featuredProducts.length === 0 ? (
-              <div className="w-full rounded-xl border border-stone-200 bg-white px-5 py-8 text-center text-sm font-semibold text-[#61665D] sm:col-span-full">
+          <ResponsiveSlidePaginatedGrid
+            items={featuredProducts.filter((p) => p.isAvailable !== false)}
+            loading={loading && topProducts.length === 0}
+            skeletonCount={4}
+            desktopCols={4}
+            desktopPageSize={4}
+            mobileSlideClassName="w-[220px] xs:w-[240px] shrink-0 snap-start"
+            page={bestSellersPage}
+            onPageChange={setBestSellersPage}
+            mobileScrollRef={productScrollRef}
+            showMobileNav={false}
+            itemLabel="featured products"
+            getKey={(p, idx) => p.id || (p as any)._id || `fp-${idx}`}
+            emptyState={
+              <div className="w-full rounded-xl border border-stone-200 bg-white px-5 py-8 text-center text-sm font-semibold text-[#61665D]">
                 No best sellers are featured right now.
               </div>
-            ) : (
-              featuredProducts.filter((p) => p.isAvailable !== false).slice(0, 4).map((p, idx) => {
+            }
+            renderSkeleton={() => (
+              <div className="bg-white rounded-2xl border border-stone-200/70 p-3.5 flex flex-col justify-between animate-pulse space-y-3">
+                <div className="w-full aspect-square rounded-xl bg-stone-200" />
+                <div className="space-y-2">
+                  <div className="h-4 bg-stone-200 rounded w-3/4" />
+                  <div className="h-3 bg-stone-200 rounded w-full" />
+                </div>
+                <div className="h-9 bg-stone-200 rounded-xl w-full" />
+              </div>
+            )}
+            renderItem={(p) => {
                 const prodId = p.id || (p as any)._id || '';
                 const isNavigating = navigatingProductId === prodId;
                 return (
                   <div
-                    key={prodId || idx}
                     onClick={() => prodId && handleProductNavigate(p)}
                     onMouseEnter={() => prodId && handleProductPrefetch(p)}
                     onTouchStart={() => prodId && handleProductPrefetch(p)}
-                    className="bg-white rounded-2xl border border-stone-200/80 shadow-2xs hover:shadow-md transition-all p-3.5 flex flex-col justify-between group relative w-[220px] xs:w-[240px] sm:w-auto shrink-0 snap-start cursor-pointer active:scale-[0.98]"
+                    className="bg-white rounded-2xl border border-stone-200/80 shadow-2xs hover:shadow-md transition-all p-3.5 flex flex-col justify-between group relative h-full cursor-pointer active:scale-[0.98]"
                   >
                     {/* Instant Loading Feedback Badge */}
                     {isNavigating && (
@@ -1390,9 +1731,8 @@ export default function StorefrontHomePage() {
                   })()}
                 </div>
               );
-            })
-          )}
-          </div>
+            }}
+          />
         </section>
 
         {/* ========================================================================= */}
@@ -1515,39 +1855,60 @@ export default function StorefrontHomePage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* 6. TASTY RECIPES */}
+        {/* 6. 100% VEGAN FOOD RECIPE CATEGORIES */}
         {/* ========================================================================= */}
         <section className="py-10 md:py-14 site-shell">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4 sm:mb-6">
             <div>
               <h2 className="text-xl sm:text-2xl lg:text-3xl font-black text-[#1E201D] tracking-tight font-display">
-                Tasty Recipes
+                100% Vegan Recipes &amp; Cooking Guide
               </h2>
               <p className="text-xs sm:text-sm text-[#61665D] mt-0.5">
-                Simple recipes with big flavors.
+                Pick a vegan food category to explore every authentic South Indian cooking &amp; fry recipe for that style.
               </p>
             </div>
 
             <div className="flex items-center justify-between sm:justify-end gap-2.5 sm:gap-3 w-full sm:w-auto shrink-0">
               <Link
-                href="/shop"
+                href="/recipes"
                 className="text-xs sm:text-sm font-black text-[#50563D] hover:text-[#3E442F] flex items-center gap-1 transition-colors px-3.5 py-1.5 rounded-full bg-[#EAF0E5] hover:bg-[#DDE8D6] border border-[#656B4F]/20 shadow-2xs whitespace-nowrap"
               >
-                <span>Shop Recipe Products</span>
+                <span>Explore All Recipes ({ALL_RECIPES.length})</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
-                  onClick={() => scrollContainer(recipeScrollRef, 'left')}
-                  className="w-8 h-8 rounded-full border border-stone-200 bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95"
-                  aria-label="Previous recipes"
+                  type="button"
+                  onClick={() =>
+                    handleCarouselOrPageNav(
+                      recipeScrollRef,
+                      recipeCategoryPage,
+                      setRecipeCategoryPage,
+                      Math.max(1, Math.ceil(VEGAN_RECIPE_CATEGORY_CARDS.length / 3)),
+                      'left'
+                    )
+                  }
+                  className="w-8 h-8 rounded-full border border-stone-200 bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95 cursor-pointer"
+                  aria-label="Previous recipe categories"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
+                <span className="hidden lg:inline-block text-[11px] font-black text-[#50563D] px-1">
+                  {recipeCategoryPage}/{Math.max(1, Math.ceil(VEGAN_RECIPE_CATEGORY_CARDS.length / 3))}
+                </span>
                 <button
-                  onClick={() => scrollContainer(recipeScrollRef, 'right')}
-                  className="w-8 h-8 rounded-full border border-stone-200 bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95"
-                  aria-label="Next recipes"
+                  type="button"
+                  onClick={() =>
+                    handleCarouselOrPageNav(
+                      recipeScrollRef,
+                      recipeCategoryPage,
+                      setRecipeCategoryPage,
+                      Math.max(1, Math.ceil(VEGAN_RECIPE_CATEGORY_CARDS.length / 3)),
+                      'right'
+                    )
+                  }
+                  className="w-8 h-8 rounded-full border border-stone-200 bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 transition-colors shadow-2xs active:scale-95 cursor-pointer"
+                  aria-label="Next recipe categories"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -1555,46 +1916,69 @@ export default function StorefrontHomePage() {
             </div>
           </div>
 
-          <div
-            ref={recipeScrollRef}
-            className="flex sm:grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 overflow-x-auto pb-4 sm:pb-0 snap-x snap-mandatory scrollbar-none scrollbar-hide no-scrollbar"
-          >
-            {RECIPES.map((recipe, idx) => (
-              <article
-                key={idx}
-                className="bg-white rounded-2xl border border-stone-200/80 shadow-2xs hover:shadow-md transition-all p-3 flex flex-col group w-[260px] xs:w-[280px] sm:w-auto shrink-0 snap-start"
-              >
-                <div className="relative w-full aspect-[4/3] max-h-[190px] rounded-xl overflow-hidden bg-stone-50 mb-2.5">
-                  <img
-                    src={recipe.image}
-                    alt={recipe.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute top-2 left-2 px-2.5 py-0.5 rounded-md bg-[#50563D]/90 backdrop-blur-xs text-white text-[10px] font-bold">
-                    {recipe.category}
+          <ResponsiveSlidePaginatedGrid
+            items={VEGAN_RECIPE_CATEGORY_CARDS}
+            desktopCols={3}
+            desktopPageSize={3}
+            mobileSlideClassName="w-[260px] xs:w-[280px] shrink-0 snap-start"
+            page={recipeCategoryPage}
+            onPageChange={setRecipeCategoryPage}
+            mobileScrollRef={recipeScrollRef}
+            showMobileNav={false}
+            itemLabel="vegan categories"
+            getKey={(card) => card.id}
+            renderItem={(card) => {
+              const recipesInStyle = getRecipesByProtein(card.id);
+              const proteinMeta = RECIPE_PROTEINS.find((p) => p.id === card.id);
+              return (
+                <Link
+                  href={card.href}
+                  className="bg-white rounded-3xl border border-stone-200/90 hover:border-[#656B4F]/70 shadow-2xs hover:shadow-md transition-all p-3.5 flex flex-col justify-between group h-full"
+                >
+                  <div>
+                    <div className="relative w-full aspect-[16/10] rounded-2xl overflow-hidden bg-[#EAF0E5] mb-3">
+                      <img
+                        src={card.image}
+                        alt={card.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-60" />
+                      <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[#50563D]/95 backdrop-blur-xs text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1">
+                        <Leaf className="w-3 h-3 text-[#A9F2B7]" />
+                        <span>100% Vegan Category</span>
+                      </div>
+                      <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-white/95 text-[#1E201D] text-[10px] font-black shadow-xs">
+                        {recipesInStyle.length} {recipesInStyle.length === 1 ? 'Recipe' : 'Recipes'}
+                      </div>
+                    </div>
+
+                    <h3 className="font-black text-base sm:text-lg text-[#1E201D] group-hover:text-[#50563D] transition-colors mb-1 font-display">
+                      {card.title}
+                    </h3>
+
+                    <p className="text-xs font-bold text-[#50563D] mb-1.5 line-clamp-1">
+                      {card.subtitle}
+                    </p>
+
+                    <p className="mb-3 text-xs leading-relaxed text-[#61665D] line-clamp-2">
+                      {proteinMeta?.description}
+                    </p>
                   </div>
-                </div>
 
-                <h3 className="font-extrabold text-sm text-[#1E201D] group-hover:text-[#50563D] transition-colors mb-1 line-clamp-1">
-                  {recipe.title}
-                </h3>
-
-                <p className="mb-3 text-xs leading-relaxed text-[#61665D]">{recipe.tip}</p>
-
-                <div className="flex items-center gap-3 text-xs text-[#61665D] font-semibold">
-                  <span className="flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-[#656B4F]" />
-                    {recipe.time}
-                  </span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1">
-                    <ChefHat className="w-3.5 h-3.5 text-[#656B4F]" />
-                    {recipe.difficulty}
-                  </span>
-                </div>
-              </article>
-            ))}
-          </div>
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-stone-100 text-xs font-semibold">
+                    <span className="inline-flex items-center gap-1 text-[#61665D]">
+                      <ChefHat className="w-3.5 h-3.5 text-[#656B4F]" />
+                      Cooking &amp; Fry Guides
+                    </span>
+                    <span className="text-[#50563D] font-black inline-flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+                      <span>See All Recipes</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </Link>
+              );
+            }}
+          />
         </section>
 
         {/* ========================================================================= */}

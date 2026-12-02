@@ -37,6 +37,7 @@ import {
   ExternalLink,
   FileText,
   ShieldCheck,
+  ChefHat,
 } from 'lucide-react';
 import { MAIN_SITE_URL } from '@/lib/config';
 import { useCart } from '@/context/CartContext';
@@ -167,27 +168,33 @@ export default function Navbar({
 
         {/* MAIN HEADER ROW */}
         <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-8">
-          <div className="flex h-14 sm:h-16 lg:h-[4.5rem] items-center justify-between gap-2 sm:gap-3 lg:gap-5">
+          <div className="flex h-14 sm:h-16 lg:h-[4.5rem] items-center justify-between gap-1.5 sm:gap-3 lg:gap-5 w-full min-w-0">
 
             {/* Logo & Mobile Menu Toggle */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 xl:flex-initial">
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="xl:hidden p-2 rounded-xl text-gray-700 hover:bg-gray-100"
+                className="xl:hidden p-1.5 sm:p-2 rounded-xl text-gray-700 hover:bg-gray-100 shrink-0"
                 aria-label="Toggle menu"
               >
-                {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+                {isMobileMenuOpen ? <X className="w-5 h-5 sm:w-6 sm:h-6" /> : <Menu className="w-5 h-5 sm:w-6 sm:h-6" />}
               </button>
 
-              <Link href="/" className="flex items-center gap-2 group shrink-0">
-                <div className="relative w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center">
+              <Link href="/" className="flex items-center gap-1.5 sm:gap-2 group min-w-0">
+                <div className="relative w-9 h-9 sm:w-11 sm:h-11 flex items-center justify-center shrink-0">
                   <Image src={logo} alt="Sakthi Frozen Foods" fill className="object-contain" priority />
                 </div>
-                <div className="hidden min-[380px]:block">
-                  <span className="text-xs sm:text-sm font-extrabold tracking-tight text-[#50563D] block leading-tight">
+                <div className="hidden min-[350px]:block min-w-0">
+                  <span className="sm:hidden text-[11px] font-extrabold tracking-tight text-[#50563D] block leading-tight truncate">
+                    SAKTHI FROZEN
+                  </span>
+                  <span className="hidden sm:block text-xs lg:text-sm font-extrabold tracking-tight text-[#50563D] leading-tight truncate">
                     MOCK MEAT &amp; FROZEN FOODS
                   </span>
-                  <span className="text-[8px] sm:text-[9px] font-bold tracking-wider text-[#6B7566] uppercase block">
+                  <span className="sm:hidden text-[8px] font-bold tracking-wider text-[#6B7566] uppercase block truncate">
+                    MOCK MEAT FOODS
+                  </span>
+                  <span className="hidden sm:block text-[9px] font-bold tracking-wider text-[#6B7566] uppercase truncate">
                     SAKTHI FROZEN FOODS
                   </span>
                 </div>
@@ -195,12 +202,12 @@ export default function Navbar({
             </div>
 
             {/* Search Bar - Desktop */}
-            <div className="hidden lg:flex flex-1 max-w-lg xl:max-w-xl mx-2 lg:mx-4 relative z-50">
+            <div className="hidden lg:flex flex-1 min-w-[260px] max-w-lg xl:max-w-xl mx-2 lg:mx-3 relative z-50">
               <SearchOverlay />
             </div>
 
             {/* Navigation Links */}
-            <nav className="hidden xl:flex items-center gap-1 2xl:gap-2 font-semibold text-xs text-[#3E473B] shrink-0">
+            <nav className="hidden xl:flex items-center gap-0.5 2xl:gap-1.5 font-semibold text-xs text-[#3E473B] shrink-0">
               <Link
                 href="/"
                 className={`px-3 py-2 rounded-lg transition-all ${
@@ -277,6 +284,17 @@ export default function Navbar({
               </div>
 
               <Link
+                href="/recipes"
+                className={`px-3 py-2 rounded-lg transition-all ${
+                  pathname.startsWith('/recipes')
+                    ? 'text-[#50563D] bg-[#EAF0E5] font-black'
+                    : 'hover:text-[#656B4F] hover:bg-gray-100'
+                }`}
+              >
+                Recipes
+              </Link>
+
+              <Link
                 href="/help"
                 className={`px-3 py-2 rounded-lg transition-all ${
                   pathname === '/help'
@@ -330,15 +348,15 @@ export default function Navbar({
             </nav>
 
             {/* Right Header Controls */}
-            <div className="flex items-center justify-end gap-2 shrink-0">
+            <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0">
               <Link
                 href="/wishlist"
                 className="relative p-1.5 sm:p-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-all flex items-center"
                 title="Wishlist"
               >
-                <Heart className={`w-5 h-5 ${wishlistCount > 0 ? 'text-rose-500 fill-rose-500' : ''}`} />
+                <Heart className={`w-4.5 h-4.5 sm:w-5 sm:h-5 ${wishlistCount > 0 ? 'text-rose-500 fill-rose-500' : ''}`} />
                 {wishlistCount > 0 && (
-                  <span className="absolute top-1 right-1 bg-rose-500 text-white text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center animate-in zoom-in-50 shadow-xs">
+                  <span className="absolute top-0.5 right-0.5 sm:top-1 sm:right-1 bg-rose-500 text-white text-[9px] font-bold w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full flex items-center justify-center animate-in zoom-in-50 shadow-xs">
                     {wishlistCount > 99 ? '99+' : wishlistCount}
                   </span>
                 )}
@@ -376,23 +394,23 @@ export default function Navbar({
                 <Link
                   href="/login"
                   prefetch={true}
-                  className="px-2 py-1.5 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-100 transition-all flex items-center gap-1.5"
+                  className="px-1.5 sm:px-2 py-1.5 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-100 transition-all flex items-center gap-1 whitespace-nowrap"
                 >
-                  <User className="w-4 h-4" />
+                  <User className="w-4 h-4 shrink-0" />
                   <span>Sign In</span>
                 </Link>
               )}
 
-              {/* Clean Cart Button */}
+              {/* Clean Cart Button (hidden on mobile where Mobile Bottom Nav shows Cart cleanly) */}
               <button
                 suppressHydrationWarning
                 onClick={() => router.push('/cart')}
-                className="relative p-2.5 rounded-full bg-[#656B4F] text-white hover:bg-[#50563D] transition-all flex items-center justify-center hover:scale-105 active:scale-95 shadow-xs cursor-pointer group"
+                className="relative p-2 sm:p-2.5 rounded-full bg-[#656B4F] text-white hover:bg-[#50563D] transition-all hidden md:flex items-center justify-center hover:scale-105 active:scale-95 shadow-xs cursor-pointer group shrink-0"
                 title={`Shopping Cart (${totalItems} items)`}
                 aria-label={`Shopping Cart with ${totalItems} items`}
               >
-                <ShoppingBag className="w-5 h-5 group-hover:scale-110 transition-transform" />
-                <span className={`absolute -top-1 -right-1 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow-xs ring-2 ring-white transition-all ${
+                <ShoppingBag className="w-4.5 h-4.5 sm:w-5 sm:h-5 group-hover:scale-110 transition-transform" />
+                <span className={`absolute -top-1 -right-1 text-white text-[9px] sm:text-[10px] font-black min-w-[17px] h-[17px] sm:min-w-[18px] sm:h-[18px] px-1 rounded-full flex items-center justify-center shadow-xs ring-2 ring-white transition-all ${
                   totalItems > 0 ? 'bg-[#E06A26] scale-100' : 'bg-[#50563D] text-white/90 scale-95'
                 }`}>
                   {totalItems}
@@ -476,6 +494,16 @@ export default function Navbar({
               <span className="text-stone-300 select-none text-[9px]">•</span>
 
               <Link
+                href="/recipes"
+                className="inline-flex items-center gap-1.5 font-bold text-[#50563D] hover:text-[#656B4F] transition-colors shrink-0"
+              >
+                <ChefHat className="w-3.5 h-3.5 text-[#656B4F] shrink-0" />
+                <span>Vegan Recipes</span>
+              </Link>
+
+              <span className="text-stone-300 select-none text-[9px]">•</span>
+
+              <Link
                 href="/help"
                 className="inline-flex items-center gap-1.5 font-medium text-gray-700 hover:text-[#656B4F] transition-colors shrink-0"
               >
@@ -546,6 +574,19 @@ export default function Navbar({
                   >
                     <Store className="h-4 w-4" />
                     <span>Shop all products</span>
+                    <ArrowRight className="ml-auto h-4 w-4" />
+                  </Link>
+                  <Link
+                    href="/recipes"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition-all ${
+                      pathname.startsWith('/recipes')
+                        ? 'bg-[#EAF0E5] text-[#50563D] font-black shadow-2xs'
+                        : 'font-semibold text-[#26362a] hover:bg-[#edf3e9]'
+                    }`}
+                  >
+                    <ChefHat className="h-4 w-4 text-[#656B4F]" />
+                    <span>100% Vegan Recipes</span>
                     <ArrowRight className="ml-auto h-4 w-4" />
                   </Link>
                   <Link
@@ -723,32 +764,17 @@ export default function Navbar({
             <span className="text-[10px] font-bold leading-none">Cart</span>
           </Link>
 
-          {/* Wishlist */}
+          {/* Recipes */}
           <Link
-            href="/wishlist"
-            className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl transition-all duration-200 relative min-w-[56px] ${
-              pathname.startsWith('/wishlist')
+            href="/recipes"
+            className={`flex flex-col items-center justify-center py-1.5 px-3 rounded-2xl transition-all duration-200 min-w-[56px] ${
+              pathname.startsWith('/recipes')
                 ? 'bg-[#50563D] text-white shadow-xs'
                 : 'text-[#6F776B] hover:text-[#50563D] hover:bg-[#F3F6EF]'
             }`}
           >
-            <div className="relative">
-              <Heart
-                className={`w-4.5 h-4.5 mb-0.5 ${
-                  wishlistCount > 0 && pathname.startsWith('/wishlist')
-                    ? 'text-white fill-white'
-                    : wishlistCount > 0
-                    ? 'text-rose-500 fill-rose-500'
-                    : ''
-                }`}
-              />
-              {wishlistCount > 0 && !pathname.startsWith('/wishlist') && (
-                <span className="absolute -top-1.5 -right-2 bg-rose-500 text-white text-[8px] font-black min-w-[14px] h-[14px] px-0.5 rounded-full flex items-center justify-center ring-1 ring-white">
-                  {wishlistCount > 99 ? '99+' : wishlistCount}
-                </span>
-              )}
-            </div>
-            <span className="text-[10px] font-bold leading-none">Wishlist</span>
+            <ChefHat className="w-4.5 h-4.5 mb-0.5" />
+            <span className="text-[10px] font-bold leading-none">Recipes</span>
           </Link>
 
           {/* Account */}

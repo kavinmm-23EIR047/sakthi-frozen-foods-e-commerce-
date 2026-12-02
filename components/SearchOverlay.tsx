@@ -8,7 +8,6 @@ import {
   X,
   Flame,
   ArrowRight,
-  ScanLine,
   ChevronRight,
   Sparkles,
   ShoppingBag,
@@ -26,6 +25,8 @@ import {
 } from 'lucide-react';
 import { fetchApi, setCachedData } from '@/lib/apiConfig';
 import { ProductType, CategoryType } from '@/lib/types';
+import { ALL_RECIPES, getRecipeUrl } from '@/lib/recipesData';
+import { filterVeganProducts, matchVeganProductsForRecipe } from '@/lib/veganProducts';
 import OptimizedImage from '@/components/OptimizedImage';
 
 function getCategoryIcon(name: string, className = 'w-4 h-4') {
@@ -303,71 +304,45 @@ export default function SearchOverlay() {
     return filtered.length > 0 ? filtered : mapped;
   }, [categories, allProducts, debouncedQuery]);
 
-  // Dynamic Recipe ideas linked to backend products
+  // Dynamic 100% Vegan Recipe ideas linked strictly to vegan backend products
   const recipesList = useMemo(() => {
     const q = debouncedQuery.toLowerCase().trim();
-    const baseRecipes = [
-      {
-        title: 'Mock Mutton Pepper Chukka',
-        time: '20 mins',
-        tag: 'Mock Mutton · Pan-fry with pepper, onion and curry leaves',
-        icon: Beef,
-        keyword: 'mutton',
-        image: '/assets/0e18a4d9-5d57-4c36-8768-8e7d790a4b5d.jpg',
-      },
-      {
-        title: 'Corn Cheese Ball Bites',
-        time: '10 mins',
-        tag: 'Corn Cheese Balls · Cook until golden and serve with dip',
-        icon: Cookie,
-        keyword: 'cheese',
-        image: '/assets/813a46d7-0030-47c9-af6a-3db11c6edbc7.jpg',
-      },
-      {
-        title: 'Veg Chicken Cutlet Chaat',
-        time: '15 mins',
-        tag: 'Veg Chicken Cutlet · Top crisp cutlets with chutney and chaat masala',
-        icon: Drumstick,
-        keyword: 'chicken',
-        image: '/assets/928db126-f62c-4d88-a874-f3d8c08d68bd.jpg',
-      },
-      {
-        title: 'Crispy French Fries & Dip',
-        time: '15 mins',
-        tag: 'French Fries · Air-fry or deep-fry until crisp',
-        icon: Fish,
-        keyword: 'fries',
-        image: '/assets/a677a7a9-c56a-4885-a823-51be3e0177b3.jpg',
-      },
-      {
-        title: 'Sweet Corn Masala Bowl',
-        time: '12 mins',
-        tag: 'Sweet Corn · Toss with butter, chilli and lime',
-        icon: UtensilsCrossed,
-        keyword: 'corn',
-        image: '/assets/c0410062-941f-4ab6-bcc8-b9b2ffd98cc1.jpg',
-      },
-      {
-        title: 'Mock Mutton Dum Biryani',
-        time: '35 mins',
-        tag: 'Mock Mutton · Brown with masala, layer with rice and steam',
-        icon: Layers,
-        keyword: 'mutton',
-        image: '/assets/plant-mutton-dum-biryani.png',
-      },
-    ];
+    const veganOnly = filterVeganProducts(allProducts);
 
-    return baseRecipes
-      .map((rec) => {
-        const matchingProduct =
-          allProducts.find((p) => (p.name || '').toLowerCase().includes(rec.keyword)) ||
-          null;
-        return {
-          ...rec,
-          product: matchingProduct,
-        };
-      })
-      .filter((rec) => (!q || rec.title.toLowerCase().includes(q) || rec.keyword.includes(q)) && rec.product);
+    return ALL_RECIPES.map((rec) => {
+      const matched = matchVeganProductsForRecipe(veganOnly, rec.matchKeywords, rec.matchCodes);
+      const matchingProduct = matched[0] || null;
+      const IconComp =
+        rec.protein === 'mutton'
+          ? Beef
+          : rec.protein === 'chicken'
+          ? Drumstick
+          : rec.protein === 'fish' || rec.protein === 'prawn'
+          ? Fish
+          : rec.protein === 'starters'
+          ? Cookie
+          : UtensilsCrossed;
+
+      return {
+        slug: rec.slug,
+        url: getRecipeUrl(rec),
+        title: rec.title,
+        time: rec.totalTime,
+        tag: rec.subtitle,
+        icon: IconComp,
+        keyword: rec.protein,
+        image: rec.image,
+        product: matchingProduct,
+      };
+    }).filter((rec) => {
+      const matchesQuery =
+        !q ||
+        rec.title.toLowerCase().includes(q) ||
+        rec.tag.toLowerCase().includes(q) ||
+        rec.keyword.includes(q);
+      // Show recipe when matching backend vegan product exists (or while products are still loading)
+      return matchesQuery && (veganOnly.length === 0 || Boolean(rec.product));
+    });
   }, [allProducts, debouncedQuery]);
 
   // Featured promo product from backend
@@ -387,11 +362,9 @@ export default function SearchOverlay() {
         <div className="relative flex items-center w-full">
           <form
             onSubmit={(e) => handleSearchSubmit(e)}
-            className="w-full flex items-center bg-[#F4F7F0] hover:bg-white border border-[#4F534C]/25 hover:border-[#50563D] focus-within:border-[#50563D] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#50563D]/20 rounded-full transition-all duration-200 shadow-2xs overflow-hidden pl-3.5 pr-1.5 py-1 min-h-[42px] sm:min-h-[46px]"
+            className="w-full h-10 sm:h-[42px] flex items-center gap-1.5 bg-[#F5F7F2] hover:bg-white border border-[#CED6C6] hover:border-[#656B4F] focus-within:border-[#50563D] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#50563D]/15 rounded-full transition-all duration-200 shadow-2xs overflow-hidden pl-4 pr-1 py-1"
           >
-            <Search className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-[#656B4F] shrink-0 mr-2 pointer-events-none" />
-            
-            {/* CLEAN INPUT - NO INNER RECTANGULAR BOX */}
+            {/* CLEAN INPUT - COMFORTABLE HORIZONTAL BREATHING ROOM */}
             <input
               ref={inputRef}
               type="text"
@@ -400,8 +373,8 @@ export default function SearchOverlay() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => setIsOpen(true)}
-              placeholder="Search veg mutton, chicken, fish, starters..."
-              className="w-full bg-transparent text-xs sm:text-sm text-[#1E201D] placeholder-[#767E72] font-medium border-0 border-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 shadow-none ring-0 appearance-none"
+              placeholder="Search veg chicken, mutton, recipes..."
+              className="flex-1 min-w-0 bg-transparent text-xs sm:text-[13px] text-[#1E201D] placeholder-[#767E72] font-medium pr-1 truncate border-0 border-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 shadow-none ring-0 appearance-none"
               style={{
                 outline: 'none',
                 border: 'none',
@@ -418,23 +391,21 @@ export default function SearchOverlay() {
                   setQuery('');
                   inputRef.current?.focus();
                 }}
-                className="p-1 rounded-full text-stone-400 hover:text-stone-700 hover:bg-stone-200 transition-colors mr-1 shrink-0"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-[#767E72] hover:text-[#1E201D] hover:bg-[#EAF0E5] transition-colors shrink-0 cursor-pointer"
                 aria-label="Clear search"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
 
-            <div className="sm:hidden pr-1.5 text-[#656B4F] shrink-0 pointer-events-none">
-              <ScanLine className="w-4 h-4 opacity-70" />
-            </div>
-
             <button
               type="submit"
               suppressHydrationWarning
-              className="hidden sm:inline-flex items-center justify-center px-4 py-1.5 sm:py-2 rounded-full bg-[#50563D] hover:bg-[#3E442F] text-white text-xs font-bold transition-all shadow-xs shrink-0 active:scale-95 ml-1"
+              aria-label="Search store and recipes"
+              className="h-8 px-3 sm:px-3.5 rounded-full bg-[#50563D] hover:bg-[#3C422D] text-white text-xs font-bold tracking-wide inline-flex items-center justify-center gap-1.5 shadow-xs hover:shadow-sm shrink-0 transition-all active:scale-95 cursor-pointer"
             >
-              Search
+              <Search className="w-3.5 h-3.5 stroke-[2.25] shrink-0" />
+              <span className="hidden min-[420px]:inline">Search</span>
             </button>
           </form>
         </div>
@@ -771,12 +742,14 @@ export default function SearchOverlay() {
           {activeTab === 'recipes' && (
             <div className="p-5 sm:p-6 max-h-[calc(100vh-200px)] overflow-y-auto">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {recipesList.map((rec, i) => {
+                {recipesList.slice(0, 9).map((rec) => {
                   const IconComp = rec.icon;
                   return (
-                      <article
-                      key={i}
-                      className="p-4 rounded-2xl bg-[#FAFAF5] border border-[#4F534C]/10 transition-all group flex flex-col justify-between"
+                    <Link
+                      key={rec.slug}
+                      href={rec.url}
+                      onClick={() => setIsOpen(false)}
+                      className="p-4 rounded-2xl bg-[#FAFAF5] hover:bg-[#F3FBEE] border border-[#4F534C]/10 hover:border-[#656B4F]/40 transition-all group flex flex-col justify-between"
                     >
                       <div>
                         <img src={rec.image} alt={rec.title} className="mb-3 h-28 w-full rounded-xl object-cover" />
@@ -791,15 +764,16 @@ export default function SearchOverlay() {
                         <h4 className="font-bold text-xs sm:text-sm text-[#1E201D] group-hover:text-[#50563D] leading-snug">
                           {rec.title}
                         </h4>
-                        <span className="inline-block mt-1 text-[10px] font-semibold text-[#818B7D]">
+                        <span className="inline-block mt-1 text-[10px] font-semibold text-[#818B7D] line-clamp-1">
                           {rec.tag}
                         </span>
                       </div>
 
-                      <div className="mt-3 pt-2.5 border-t border-stone-200/60 text-[11px] font-bold text-[#50563D]">
-                        Recipe idea uses our {rec.keyword === 'mutton' ? 'Mock Mutton' : rec.keyword === 'chicken' ? 'Veg Chicken Cutlet' : rec.keyword === 'cheese' ? 'Corn Cheese Balls' : rec.keyword === 'fries' ? 'French Fries' : 'Sweet Corn'} product.
+                      <div className="mt-3 pt-2.5 border-t border-stone-200/60 text-[11px] font-bold text-[#50563D] flex items-center justify-between">
+                        <span>{rec.product ? `Uses ${rec.product.name}` : '100% Vegan Recipe'}</span>
+                        <span>Steps →</span>
                       </div>
-                    </article>
+                    </Link>
                   );
                 })}
               </div>
@@ -825,10 +799,11 @@ export default function SearchOverlay() {
       {isOpen && (
         <div className="sm:hidden fixed inset-0 z-[70] bg-white flex flex-col animate-in fade-in duration-200">
           {/* Top Search Input Bar */}
-          <div className="px-3.5 py-3 border-b border-[#4F534C]/15 flex items-center gap-2 bg-white safe-area-pt">
-            <div className="flex-1 relative flex items-center bg-[#F4F7F0] rounded-full pl-3 pr-2 py-1">
-              <Search className="w-4 h-4 text-[#656B4F] shrink-0 mr-2 pointer-events-none" />
-              
+          <form
+            onSubmit={(e) => handleSearchSubmit(e)}
+            className="px-3.5 py-2.5 border-b border-[#4F534C]/15 flex items-center gap-2 bg-white safe-area-pt"
+          >
+            <div className="flex-1 min-w-0 h-10 relative flex items-center gap-1.5 bg-[#F5F7F2] border border-[#CED6C6] focus-within:border-[#50563D] focus-within:bg-white rounded-full pl-3.5 pr-1 py-1">
               <input
                 ref={mobileInputRef}
                 autoFocus
@@ -837,8 +812,8 @@ export default function SearchOverlay() {
                 suppressHydrationWarning
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search veg mutton, chicken, fish..."
-                className="w-full bg-transparent text-xs text-[#1E201D] placeholder-[#767E72] font-medium border-0 border-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none shadow-none ring-0 appearance-none"
+                placeholder="Search veg chicken, mutton, recipes..."
+                className="flex-1 min-w-0 bg-transparent text-xs text-[#1E201D] placeholder-[#767E72] font-medium pr-1 truncate border-0 border-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none shadow-none ring-0 appearance-none"
                 style={{
                   outline: 'none',
                   border: 'none',
@@ -852,21 +827,31 @@ export default function SearchOverlay() {
                   type="button"
                   suppressHydrationWarning
                   onClick={() => setQuery('')}
-                  className="p-1 text-stone-400 hover:text-stone-700 shrink-0"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[#767E72] hover:text-[#1E201D] hover:bg-[#EAF0E5] shrink-0 cursor-pointer"
+                  aria-label="Clear search"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
+
+              <button
+                type="submit"
+                suppressHydrationWarning
+                aria-label="Submit search"
+                className="w-8 h-8 rounded-full bg-[#50563D] hover:bg-[#3C422D] text-white flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
+              >
+                <Search className="w-3.5 h-3.5 stroke-[2.25]" />
+              </button>
             </div>
 
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="px-2.5 py-1.5 text-xs font-bold text-[#656B4F] hover:text-[#1E201D]"
+              className="px-2 py-1.5 text-xs font-bold text-[#656B4F] hover:text-[#1E201D] shrink-0 cursor-pointer"
             >
               Cancel
             </button>
-          </div>
+          </form>
 
           {/* Filter Tabs on Mobile */}
           <div className="w-full overflow-hidden border-b border-[#4F534C]/10 bg-[#FAFAF5]">
@@ -1004,13 +989,18 @@ export default function SearchOverlay() {
             {activeTab === 'recipes' && (
               <div className="space-y-2 pt-2">
                 <div className="text-[10px] font-bold text-[#818B7D] uppercase tracking-wider px-1">
-                  Cooking Recipes & Ideas
+                  100% Vegan Recipes &amp; Step Guides
                 </div>
                 <div className="space-y-2">
-                  {recipesList.map((rec, i) => {
+                  {recipesList.slice(0, 8).map((rec) => {
                     const IconComp = rec.icon;
                     return (
-                      <article key={i} className="p-3 bg-[#FAFAF5] border border-[#4F534C]/10 rounded-2xl">
+                      <Link
+                        key={rec.slug}
+                        href={rec.url}
+                        onClick={() => setIsOpen(false)}
+                        className="block p-3 bg-[#FAFAF5] border border-[#4F534C]/10 rounded-2xl active:bg-[#EAF0E5]"
+                      >
                         <img src={rec.image} alt={rec.title} className="mb-2 h-28 w-full rounded-xl object-cover" />
                         <div className="flex items-center justify-between">
                           <div className="w-7 h-7 rounded-lg bg-[#EAF0E5] text-[#50563D] flex items-center justify-center">
@@ -1021,8 +1011,8 @@ export default function SearchOverlay() {
                           </span>
                         </div>
                         <h4 className="font-bold text-xs text-[#1E201D] mt-1">{rec.title}</h4>
-                        <p className="text-[10px] text-[#818B7D] mt-0.5">{rec.tag}</p>
-                      </article>
+                        <p className="text-[10px] text-[#818B7D] mt-0.5 line-clamp-1">{rec.tag}</p>
+                      </Link>
                     );
                   })}
                 </div>

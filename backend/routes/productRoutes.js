@@ -53,18 +53,26 @@ function productInput(body, partial = false) {
 router.get('/', async (req, res) => {
   try {
     res.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
-    const { category, search, page: pageQuery, limit: limitQuery } = req.query;
+    const { category, search, vegan, veganOnly: veganOnlyParam, page: pageQuery, limit: limitQuery } = req.query;
+    const veganOnly = vegan === 'true' || veganOnlyParam === 'true';
     const page = Math.max(parseInt(pageQuery || '1', 10), 1);
     const limit = Math.min(Math.max(parseInt(limitQuery || '50', 10), 1), 100);
 
     const safeCat = (category || 'all').toLowerCase().trim();
     const safeSearch = (search || '').toLowerCase().trim();
-    const cacheKey = `sakthi:products:${safeCat}:${safeSearch}:${page}:${limit}`;
+    const cacheKey = `sakthi:products:${safeCat}:${safeSearch}:${veganOnly ? 'vegan' : 'all'}:${page}:${limit}`;
 
     const { data: responsePayload } = await cacheService.getOrSet(cacheKey, async () => {
       const query = {};
+      const andFilters = [];
       if (category && category !== 'All') {
-        query.category = category;
+        andFilters.push({ category });
+      }
+      if (veganOnly) {
+        const nonVeganRegex = /(cheese|paneer|dairy|butter|ghee|curd|yogurt|milk|cream|whey|casein|egg|honey|mayo)/i;
+        andFilters.push({ category: { $regex: /VEGAN/i } });
+        andFilters.push({ name: { $not: nonVeganRegex } });
+        andFilters.push({ description: { $not: nonVeganRegex } });
       }
       if (search && String(search).trim()) {
         const cleanSearch = String(search).trim();
@@ -88,7 +96,12 @@ router.get('/', async (req, res) => {
           });
         }
 
-        query.$or = searchConditions;
+        andFilters.push({ $or: searchConditions });
+      }
+      if (andFilters.length === 1) {
+        Object.assign(query, andFilters[0]);
+      } else if (andFilters.length > 1) {
+        query.$and = andFilters;
       }
       
       const productQuery = Product.find(query)

@@ -144,6 +144,21 @@ export default function Footer() {
                   </Link>
                 </li>
                 <li>
+                  <Link href="/recipes" className="hover:text-white hover:translate-x-1 transition-all duration-300 inline-block">
+                    Vegan Recipe Guide
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/recipes/cooking" className="hover:text-white hover:translate-x-1 transition-all duration-300 inline-block">
+                    Biryani &amp; Kulambu Recipes
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/recipes/fry" className="hover:text-white hover:translate-x-1 transition-all duration-300 inline-block">
+                    Pepper Chukka &amp; Fry Guide
+                  </Link>
+                </li>
+                <li>
                   <Link href="/help" className="hover:text-white hover:translate-x-1 transition-all duration-300 flex items-center gap-2 group">
                     <HelpCircle className="w-3.5 h-3.5 text-[#A9F2B7] group-hover:text-white transition-colors" />
                     <span>Help &amp; Guide</span>

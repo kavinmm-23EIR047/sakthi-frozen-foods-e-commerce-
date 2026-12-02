@@ -1,5 +1,12 @@
 import { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/config';
+import {
+  ALL_RECIPES,
+  RECIPE_CATEGORIES,
+  RECIPE_PROTEINS,
+  getProteinsForCategory,
+  getRecipeUrl,
+} from '@/lib/recipesData';
 
 const CATEGORIES = [
   'All',
@@ -29,6 +36,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.9,
     },
     {
+      url: `${baseUrl}/recipes`,
+      lastModified,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
       url: `${baseUrl}/wishlist`,
       lastModified,
       changeFrequency: 'weekly',
@@ -55,5 +68,42 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.8,
   }));
 
-  return [...staticRoutes, ...categoryRoutes];
+  const recipeCategoryRoutes: MetadataRoute.Sitemap = [
+    ...RECIPE_CATEGORIES.map((cat) => ({
+      url: `${baseUrl}/recipes/${cat.id}`,
+      lastModified,
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+    ...RECIPE_PROTEINS.map((prot) => ({
+      url: `${baseUrl}/recipes/${prot.id}`,
+      lastModified,
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    })),
+  ];
+
+  const recipeProteinRoutes: MetadataRoute.Sitemap = RECIPE_CATEGORIES.flatMap((cat) =>
+    getProteinsForCategory(cat.id).map((prot) => ({
+      url: `${baseUrl}/recipes/${cat.id}/${prot.id}`,
+      lastModified,
+      changeFrequency: 'weekly' as const,
+      priority: 0.75,
+    }))
+  );
+
+  const recipeDetailRoutes: MetadataRoute.Sitemap = ALL_RECIPES.map((recipe) => ({
+    url: `${baseUrl}${getRecipeUrl(recipe)}`,
+    lastModified,
+    changeFrequency: 'monthly',
+    priority: 0.8,
+  }));
+
+  return [
+    ...staticRoutes,
+    ...categoryRoutes,
+    ...recipeCategoryRoutes,
+    ...recipeProteinRoutes,
+    ...recipeDetailRoutes,
+  ];
 }
