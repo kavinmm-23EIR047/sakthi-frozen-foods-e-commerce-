@@ -141,8 +141,7 @@ export const RECIPE_PROTEINS: RecipeProteinMeta[] = [
       'Richly spiced plant-based liver alternative ideal for pepper fry, tawa roast, and Coimbatore-style semi-gravy.',
     prepGuide:
       'Already mildly seasoned in the pack. Thaw for 10 minutes and sauté directly with caramelized shallots, curry leaves, fennel, and crushed black pepper for 6–8 minutes.',
-    image:
-      'https://res.cloudinary.com/q4rjd6rf/image/upload/f_auto,q_auto:good/v1/sakthi-frozen-foods/products/yyqtudool7vrsi2nnvgr?_a=BAMAROGo0',
+    image: '/assets/recipes/veg-liver-pepper-fry.jpg',
     matchCodes: ['005'],
     matchKeywords: ['veg liver'],
   },
@@ -860,8 +859,7 @@ export const ALL_RECIPES: RecipeItem[] = [
     servings: '3–4 servings',
     difficulty: 'Easy',
     spiceLevel: 'Spicy',
-    image:
-      'https://res.cloudinary.com/q4rjd6rf/image/upload/f_auto,q_auto:good/v1/sakthi-frozen-foods/products/yyqtudool7vrsi2nnvgr?_a=BAMAROGo0',
+    image: '/assets/recipes/veg-liver-pepper-fry.jpg',
     shortTip:
       'Sakthi Veg Liver is already mildly seasoned—cook quickly on medium flame with caramelized shallots, curry leaves, and fresh pepper.',
     storyIntro:

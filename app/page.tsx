@@ -255,8 +255,7 @@ const VEGAN_RECIPE_CATEGORY_CARDS = [
     id: 'liver' as const,
     title: 'Veg Liver Recipes',
     subtitle: 'South Indian Pepper Liver Masala Semi-Gravy',
-    image:
-      'https://res.cloudinary.com/q4rjd6rf/image/upload/f_auto,q_auto:good/v1/sakthi-frozen-foods/products/yyqtudool7vrsi2nnvgr?_a=BAMAROGo0',
+    image: '/assets/recipes/veg-liver-pepper-fry.jpg',
     href: '/recipes/liver',
   },
   {
