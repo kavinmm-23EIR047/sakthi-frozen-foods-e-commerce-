@@ -31,16 +31,25 @@ export function normalizeWeight(w: string): string {
 
 export function formatCleanWeight(w: string): string {
   if (!w) return '';
-  const clean = w.trim().toUpperCase();
-  if (clean.includes('200')) return '200g';
-  if (clean.includes('250')) return '250g';
-  if (clean.includes('300')) return '300g';
-  if (clean.includes('400')) return '400g';
-  if (clean.includes('500')) return '500g';
-  if (clean.includes('1.2') && (clean.includes('KG') || clean.includes('KILO'))) return '1.2kg';
-  if (clean.includes('1') && (clean.includes('KG') || clean.includes('KILO'))) return '1kg';
-  if (clean.includes('2') && (clean.includes('KG') || clean.includes('KILO'))) return '2kg';
-  return w.trim();
+  const trimmed = w.trim();
+  const pcsMatch = trimmed.match(/\((\d+\s*PCS)\)/i);
+  const pcsSuffix = pcsMatch ? ` (${pcsMatch[1].replace(/\s+/g, ' ').toUpperCase()})` : '';
+  const base = trimmed.replace(/\([^)]*\)/g, '').trim().toUpperCase();
+
+  let formatted = trimmed;
+  if (base.includes('200')) formatted = '200g';
+  else if (base.includes('250')) formatted = '250g';
+  else if (base.includes('300')) formatted = '300g';
+  else if (base.includes('400')) formatted = '400g';
+  else if (base.includes('500')) formatted = '500g';
+  else if (base.includes('8') && /\b8\s*(G|GRM|GM|GRAMS?)\b/.test(base)) formatted = '8g';
+  else if (base.includes('2.5') && (base.includes('KG') || base.includes('KILO'))) formatted = '2.5kg';
+  else if (base.includes('1.2') && (base.includes('KG') || base.includes('KILO'))) formatted = '1.2kg';
+  else if (/\b1\s*(KG|KILO)\b/.test(base)) formatted = '1kg';
+  else if (/\b2\s*(KG|KILO)\b/.test(base)) formatted = '2kg';
+  else return trimmed;
+
+  return `${formatted}${pcsSuffix}`;
 }
 
 export function parseWeightGrams(weightStr: string): number {

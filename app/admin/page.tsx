@@ -185,7 +185,7 @@ export default function AdminPortalPage() {
     setIsRefreshing(true);
     try {
       const [prodData, ordData, usrData, catData, revData] = await Promise.all([
-        fetchApi('/products', { cache: 'no-store' }),
+        fetchApi('/products?limit=200', { cache: 'no-store' }),
         fetchApi('/orders', { cache: 'no-store' }),
         fetchApi('/users', { cache: 'no-store' }),
         fetchApi('/categories', { cache: 'no-store' }),
@@ -829,12 +829,30 @@ export default function AdminPortalPage() {
     return 0;
   });
 
-  const filteredProducts = products.filter(
-    (p) =>
-      p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-      p.category.toLowerCase().includes(productSearch.toLowerCase()) ||
-      p.code.includes(productSearch)
-  );
+  const categoryOrderMap = new Map<string, number>();
+  categories.forEach((c, idx) => {
+    const key = (c.name || '').trim().toUpperCase();
+    if (key && !categoryOrderMap.has(key)) categoryOrderMap.set(key, idx);
+  });
+
+  const filteredProducts = products
+    .filter(
+      (p) =>
+        p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
+        p.category.toLowerCase().includes(productSearch.toLowerCase()) ||
+        p.code.includes(productSearch)
+    )
+    .sort((a, b) => {
+      const catA = (a.category || '').trim().toUpperCase();
+      const catB = (b.category || '').trim().toUpperCase();
+      if (catA !== catB) {
+        const orderA = categoryOrderMap.get(catA) ?? Number.MAX_SAFE_INTEGER;
+        const orderB = categoryOrderMap.get(catB) ?? Number.MAX_SAFE_INTEGER;
+        if (orderA !== orderB) return orderA - orderB;
+        return catA.localeCompare(catB);
+      }
+      return (a.code || '').localeCompare(b.code || '', undefined, { numeric: true });
+    });
 
   const filteredUsers = users.filter(
     (u) =>
@@ -1225,7 +1243,7 @@ export default function AdminPortalPage() {
                     ) : (
                       filteredProducts.map((p, index) => (
                         <React.Fragment key={p.id}>
-                          {(index === 0 || filteredProducts[index - 1].category !== p.category) && (
+                          {(index === 0 || (filteredProducts[index - 1].category || '').trim().toUpperCase() !== (p.category || '').trim().toUpperCase()) && (
                             <tr className="bg-[#F3FBEE]">
                               <td colSpan={9} className="px-4 py-3">
                                 <div className="flex items-center justify-between gap-3">
@@ -1358,7 +1376,7 @@ export default function AdminPortalPage() {
               ) : (
                 filteredProducts.map((p, index) => (
                   <React.Fragment key={p.id}>
-                    {(index === 0 || filteredProducts[index - 1].category !== p.category) && (
+                    {(index === 0 || (filteredProducts[index - 1].category || '').trim().toUpperCase() !== (p.category || '').trim().toUpperCase()) && (
                       <div className="border-b border-[#4F534C]/15 pb-3 pt-2">
                         <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#656B4F]">
                           {isRetailCategory(p.category) ? 'Retail Packs' : 'Regular Packs'}

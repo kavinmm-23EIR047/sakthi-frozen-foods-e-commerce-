@@ -20,6 +20,7 @@ import {
   getRecipesByProtein,
 } from '@/lib/recipesData';
 import { filterVeganProducts } from '@/lib/veganProducts';
+import { formatCleanWeight } from '@/lib/productPacks';
 import {
   LayoutGrid,
   ShieldCheck,
@@ -320,18 +321,6 @@ function cleanBaseProductName(name: string): string {
     .replace(/\s*\([^)]*\)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function formatCleanWeight(w: string): string {
-  if (!w) return '1kg';
-  const clean = w.trim().toUpperCase();
-  if (clean.includes('300')) return '300g';
-  if (clean.includes('400')) return '400g';
-  if (clean.includes('250')) return '250g';
-  if (clean.includes('200')) return '200g';
-  if (clean.includes('500')) return '500g';
-  if (clean.includes('1') && (clean.includes('KG') || clean.includes('KILO'))) return '1kg';
-  return w;
 }
 
 function formatProductDisplayName(name: string): string {
@@ -662,7 +651,7 @@ export default function StorefrontHomePage() {
         // Disabled remote reviews fetching to use the 7 authentic hardcoded Google reviews.
         // If live API fetching is needed later, uncomment the review fetcher.
         const [prodRes, catRes] = await Promise.all([
-          fetchCachedApi<ProductType[]>('/products?limit=100', { cacheKey: 'home_products_cache', ttlMs: 120000 }),
+          fetchCachedApi<ProductType[]>('/products?limit=200', { cacheKey: 'home_products_cache', ttlMs: 120000 }),
           fetchCachedApi<any[]>('/categories', { cacheKey: 'home_cats_cache', ttlMs: 180000 }),
           // fetchCachedApi<ReviewType[]>('/reviews', { cacheKey: 'home_revs_cache', ttlMs: 120000 }),
         ]);

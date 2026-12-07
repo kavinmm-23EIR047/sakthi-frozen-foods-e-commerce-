@@ -79,7 +79,7 @@ export default function ProductDetailPage() {
       try {
         const [prodRes, listRes] = await Promise.all([
           fetchCachedApi<ProductType>(`/products/${prodId}`, { cacheKey: `product_detail_${prodId}`, ttlMs: 120000 }),
-          fetchCachedApi<ProductType[]>('/products?limit=50', { cacheKey: 'shop_products_cache', ttlMs: 120000 }),
+          fetchCachedApi<ProductType[]>('/products?limit=200', { cacheKey: 'shop_products_cache', ttlMs: 120000 }),
         ]);
 
         if (isMounted) {

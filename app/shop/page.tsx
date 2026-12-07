@@ -66,6 +66,9 @@ function getCategoryIcon(name: string, className = 'w-5 h-5') {
   if (n.includes('combo')) {
     return <Layers className={className} />;
   }
+  if (n.includes('mayo') || n.includes('ketchup') || n.includes('sauce') || n.includes('chutney')) {
+    return <UtensilsCrossed className={className} />;
+  }
   if (n.includes('veg') || n.includes('plant')) {
     return <Sprout className={className} />;
   }
@@ -628,7 +631,7 @@ function ShopContent() {
         setLoading(true);
       }
       try {
-        const res = await fetchCachedApi<ProductType[]>('/products?limit=100', { cacheKey: 'shop_products_cache', ttlMs: 120000 });
+        const res = await fetchCachedApi<ProductType[]>('/products?limit=200', { cacheKey: 'shop_products_cache', ttlMs: 120000 });
         if (res.success && Array.isArray(res.data)) {
           setProducts(res.data);
         }
@@ -796,8 +799,8 @@ function ShopContent() {
     const sizes = [
       { key: '250g', label: '200g - 250g', match: (w: string) => /200|250/i.test(w) },
       { key: '500g', label: '300g - 500g', match: (w: string) => /300|400|500/i.test(w) },
-      { key: '1kg', label: '1kg Bulk Pack', match: (w: string) => /1\s*kg/i.test(w) || w.toLowerCase() === '1kg' },
-      { key: '2kg', label: '2kg+ Family Pack', match: (w: string) => /2\s*kg|3\s*kg|5\s*kg/i.test(w) },
+      { key: '1kg', label: '1kg Bulk Pack', match: (w: string) => /\b1(?:\.\d+)?\s*kg/i.test(w) || w.toLowerCase() === '1kg' },
+      { key: '2kg', label: '2kg+ Family Pack', match: (w: string) => /\b2(?:\.\d+)?\s*kg|3\s*kg|5\s*kg/i.test(w) },
     ];
 
     return sizes.map((s) => ({
@@ -858,8 +861,8 @@ function ShopContent() {
         const matchesPack = selectedPackSizes.some((s) => {
           if (s === '250g') return /200|250/i.test(weight);
           if (s === '500g') return /300|400|500/i.test(weight);
-          if (s === '1kg') return /1\s*kg/i.test(weight) || weight === '1kg';
-          if (s === '2kg') return /2\s*kg|3\s*kg|5\s*kg/i.test(weight);
+          if (s === '1kg') return /\b1(?:\.\d+)?\s*kg/i.test(weight) || weight === '1kg';
+          if (s === '2kg') return /\b2(?:\.\d+)?\s*kg|3\s*kg|5\s*kg/i.test(weight);
           return false;
         });
         if (!matchesPack) return false;
@@ -880,7 +883,7 @@ function ShopContent() {
       if (quickFilter === 'readytofry') {
         const pCat = norm(p.category);
         const pName = (p.name || '').toLowerCase();
-        if (!pCat.includes('starter') && !pName.includes('starter') && !pName.includes('nugget') && !pName.includes('fry') && !pName.includes('bites')) return false;
+        if (!pCat.includes('starter') && !pName.includes('starter') && !pName.includes('nugget') && !pName.includes('fry') && !pName.includes('fries') && !pName.includes('momo') && !pName.includes('finger') && !pName.includes('bites')) return false;
       }
       if (quickFilter === 'rawmeat') {
         const pCat = norm(p.category);

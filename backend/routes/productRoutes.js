@@ -56,7 +56,7 @@ router.get('/', async (req, res) => {
     const { category, search, vegan, veganOnly: veganOnlyParam, page: pageQuery, limit: limitQuery } = req.query;
     const veganOnly = vegan === 'true' || veganOnlyParam === 'true';
     const page = Math.max(parseInt(pageQuery || '1', 10), 1);
-    const limit = Math.min(Math.max(parseInt(limitQuery || '50', 10), 1), 100);
+    const limit = Math.min(Math.max(parseInt(limitQuery || '100', 10), 1), 200);
 
     const safeCat = (category || 'all').toLowerCase().trim();
     const safeSearch = (search || '').toLowerCase().trim();
