@@ -623,6 +623,42 @@ export default function StorefrontHomePage() {
     });
   };
 
+  // Customer reviews: show the last saved copy (or the built-in list) instantly, then load the
+  // live list from the backend in the background without blocking products or showing a loader.
+  useEffect(() => {
+    const normalizeReviews = (list: ReviewType[]) =>
+      list
+        .filter((r) => r && r.comment && r.comment.trim() && r.authorName)
+        .map((r) => ({
+          ...r,
+          id: r.id || r._id,
+          authorName: r.authorName.trim(),
+          location: (r.location || '').trim(),
+          rating: Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5))),
+        }))
+        .sort((a, b) => b.rating - a.rating);
+
+    const cachedReviews = getCachedData<ReviewType[]>('home_revs_cache', 7 * 24 * 60 * 60 * 1000);
+    if (cachedReviews && Array.isArray(cachedReviews) && cachedReviews.length > 0) {
+      setReviews(normalizeReviews(cachedReviews));
+    }
+
+    let cancelled = false;
+    fetchApi<ReviewType[]>('/reviews')
+      .then((res) => {
+        if (cancelled || !res.success || !Array.isArray(res.data) || res.data.length === 0) return;
+        const live = normalizeReviews(res.data);
+        if (live.length === 0) return;
+        setCachedData('home_revs_cache', live);
+        setReviews(live);
+        setActiveReviewIndex((idx) => (idx < live.length ? idx : 0));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     // 1. Instant Cache Hydration on Client (runs after initial hydration match)
     const cachedProds = getCachedData<ProductType[]>('home_products_cache') || getCachedData<ProductType[]>('shop_products_cache');
@@ -649,12 +685,10 @@ export default function StorefrontHomePage() {
         setLoading(true);
       }
       try {
-        // Disabled remote reviews fetching to use the 7 authentic hardcoded Google reviews.
-        // If live API fetching is needed later, uncomment the review fetcher.
+        // Reviews load separately (see the reviews effect above) so they never wait on products.
         const [prodRes, catRes] = await Promise.all([
           fetchCachedApi<ProductType[]>('/products?limit=200', { cacheKey: 'home_products_cache', ttlMs: 120000 }),
           fetchCachedApi<any[]>('/categories', { cacheKey: 'home_cats_cache', ttlMs: 180000 }),
-          // fetchCachedApi<ReviewType[]>('/reviews', { cacheKey: 'home_revs_cache', ttlMs: 120000 }),
         ]);
 
         if (prodRes.success && Array.isArray(prodRes.data)) {

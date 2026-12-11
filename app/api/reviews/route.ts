@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { connectToDatabase } from '@/lib/db';
 import Review from '@/models/Review';
+import { clearReviewsCache, getReviewsCache, setReviewsCache } from '@/lib/reviewsCache';
 
 const AUTHENTIC_GOOGLE_REVIEWS = [
   {
@@ -75,47 +76,120 @@ const AUTHENTIC_GOOGLE_REVIEWS = [
   },
 ];
 
-let reviewsCache: { data: string; expiresAt: number } | null = null;
+// Reviews are owned by the Express backend (Redis-cached there). This route serves them fast:
+// fresh in-memory copy → instant; stale copy → instant + background refresh; nothing → backend
+// (short timeout) → direct DB → built-in list. The storefront never waits on a slow link.
+const FRESH_MS = 2 * 60 * 1000;
+const BACKEND_TIMEOUT_MS = 4000;
 
-export async function GET() {
-  if (reviewsCache && reviewsCache.expiresAt > Date.now()) {
-    return new NextResponse(reviewsCache.data, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300',
-        'X-Cache': 'HIT',
-      },
+let refreshing: Promise<string | null> | null = null;
+
+function backendUrl() {
+  return process.env.BACKEND_API_URL || 'http://localhost:5000/api';
+}
+
+function jsonResponse(payload: string, cacheState: string) {
+  return new NextResponse(payload, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
+      'X-Cache': cacheState,
+    },
+  });
+}
+
+function sortReviews(list: any[]) {
+  return [...list].sort((a, b) => {
+    const rating = (Number(b.rating) || 0) - (Number(a.rating) || 0);
+    if (rating !== 0) return rating;
+    return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+  });
+}
+
+async function loadReviews(): Promise<string | null> {
+  // 1. Express backend
+  try {
+    const res = await fetch(`${backendUrl()}/reviews`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS),
     });
+    if (res.ok) {
+      const body = await res.json();
+      if (body?.success && Array.isArray(body.data) && body.data.length > 0) {
+        const data = sortReviews(body.data);
+        return JSON.stringify({ success: true, count: data.length, data });
+      }
+    }
+  } catch (error: any) {
+    console.warn('Reviews: backend unavailable, reading database directly:', error?.message);
   }
 
+  // 2. Direct database read (same MongoDB)
   try {
     const db = await connectToDatabase();
     if (db) {
       const reviews = await Review.find().sort({ rating: -1, createdAt: -1 }).lean();
-      const data = reviews && reviews.length > 0 ? reviews : AUTHENTIC_GOOGLE_REVIEWS;
-      const payload = JSON.stringify({ success: true, count: data.length, data });
-      reviewsCache = { data: payload, expiresAt: Date.now() + 2 * 60 * 1000 };
-      return new NextResponse(payload, {
-        status: 200,
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300',
-          'X-Cache': 'MISS',
-        },
-      });
+      if (reviews && reviews.length > 0) {
+        return JSON.stringify({ success: true, count: reviews.length, data: reviews });
+      }
     }
-    return NextResponse.json({ success: true, count: AUTHENTIC_GOOGLE_REVIEWS.length, data: AUTHENTIC_GOOGLE_REVIEWS });
   } catch (error: any) {
-    console.warn('Reviews GET fallback to authentic reviews:', error?.message);
-    return NextResponse.json({ success: true, count: AUTHENTIC_GOOGLE_REVIEWS.length, data: AUTHENTIC_GOOGLE_REVIEWS });
+    console.warn('Reviews: database read failed:', error?.message);
   }
+  return null;
+}
+
+function refreshReviews() {
+  if (!refreshing) {
+    refreshing = loadReviews()
+      .then((payload) => {
+        if (payload) setReviewsCache(payload);
+        return payload;
+      })
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+}
+
+export async function GET() {
+  const cached = getReviewsCache();
+  if (cached) {
+    if (Date.now() - cached.fetchedAt < FRESH_MS) return jsonResponse(cached.data, 'HIT');
+    void refreshReviews();
+    return jsonResponse(cached.data, 'STALE');
+  }
+
+  const payload = await refreshReviews();
+  if (payload) return jsonResponse(payload, 'MISS');
+  return NextResponse.json({ success: true, count: AUTHENTIC_GOOGLE_REVIEWS.length, data: AUTHENTIC_GOOGLE_REVIEWS });
 }
 
 export async function POST(request: Request) {
+  const raw = await request.text();
+  // Prefer the backend so its Redis cache is invalidated too.
   try {
+    const res = await fetch(`${backendUrl()}/reviews`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: raw,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(BACKEND_TIMEOUT_MS * 2),
+    });
+    const data = await res.json().catch(() => ({ success: res.ok }));
+    if (res.ok) {
+      clearReviewsCache();
+      return NextResponse.json(data, { status: res.status });
+    }
+  } catch {
+    // fall through to direct DB write
+  }
+
+  try {
+    const body = JSON.parse(raw || '{}');
     const db = await connectToDatabase();
-    const body = await request.json();
     if (db) {
       const review = await Review.create({
         authorName: body.authorName || 'Google User',
@@ -126,6 +200,7 @@ export async function POST(request: Request) {
         dateText: body.dateText || 'Just now',
         isGoogleReview: true,
       });
+      clearReviewsCache();
       return NextResponse.json({ success: true, data: review }, { status: 201 });
     }
     return NextResponse.json({ success: false, error: 'Database not connected' }, { status: 503 });
