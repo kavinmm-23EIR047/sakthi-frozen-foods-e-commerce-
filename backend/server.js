@@ -145,6 +145,7 @@ app.use('/api/categories', require('./routes/categoryRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
 app.use('/api/wishlist', require('./routes/wishlistRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
+app.use('/api/coupons', require('./routes/couponRoutes'));
 
 // Serve Uploads folder as static
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));

@@ -1,4 +1,5 @@
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3005';
+const { resolvePublicSiteUrl } = require('../utils/publicUrl');
+const FRONTEND_URL = resolvePublicSiteUrl();
 const COMPANY_NAME = 'Sakthi Frozen Foods';
 
 function getTelegramConfig() {

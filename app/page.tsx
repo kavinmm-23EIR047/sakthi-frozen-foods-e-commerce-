@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import CouponBadge from '@/components/CouponBadge';
 import TransparentPattyGraphic from '@/components/TransparentPattyGraphic';
 import ResponsiveSlidePaginatedGrid from '@/components/ResponsiveSlidePaginatedGrid';
 import SeoCoverageSection from '@/components/SeoCoverageSection';
@@ -1411,6 +1412,7 @@ export default function StorefrontHomePage() {
                             </span>
                           )}
                         </div>
+                        <CouponBadge productIds={[vpId]} price={vp.price} className="w-fit max-w-full" />
 
                         {outOfStock ? (
                           <button
@@ -1647,6 +1649,7 @@ export default function StorefrontHomePage() {
                         </span>
                       )}
                     </div>
+                    <CouponBadge productIds={[prodId]} price={p.price} className="w-fit max-w-full" />
                   </div>
 
                   {(() => {

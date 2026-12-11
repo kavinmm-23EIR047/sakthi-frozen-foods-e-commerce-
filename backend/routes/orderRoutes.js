@@ -6,6 +6,8 @@ const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Cart = require('../models/Cart');
+const Coupon = require('../models/Coupon');
+const { computeCouponDiscount } = require('../utils/coupons');
 const { protect, optionalProtect, admin } = require('../middleware/authMiddleware');
 const rateLimit = require('express-rate-limit');
 const { queueOrderNotifications } = require('../services/notificationService');
@@ -113,6 +115,8 @@ function publicOrder(order) {
     subtotal: order.subtotal ?? null,
     deliveryFee: order.deliveryFee ?? null,
     convenienceFee: order.convenienceFee ?? 0,
+    couponCode: order.couponCode || null,
+    discountAmount: order.discountAmount || 0,
     items: order.items,
     totalAmount: order.totalAmount,
     paymentMethod: order.paymentMethod,
@@ -383,8 +387,31 @@ router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => 
       accuracyMeters: Number.isFinite(Number(body.coordinates.accuracyMeters)) ? Number(body.coordinates.accuracyMeters) : undefined,
     } : undefined;
 
+    // Coupon: recalculated here with server prices; the client preview is never trusted.
+    let discountAmount = 0;
+    let appliedCouponCode;
+    const couponCode = typeof body.couponCode === 'string' ? body.couponCode.trim().toUpperCase() : '';
+    if (couponCode) {
+      const coupon = await Coupon.findOne({ code: couponCode }).lean();
+      const couponResult = computeCouponDiscount(
+        coupon,
+        items.map((item, index) => ({
+          productId: item.productId,
+          altIds: [requestedItems[index].productId],
+          price: item.price,
+          quantity: item.quantity,
+        }))
+      );
+      if (!couponResult.valid) {
+        return res.status(400).json({ success: false, couponError: true, error: couponResult.error || 'Invalid coupon code' });
+      }
+      discountAmount = couponResult.discount;
+      appliedCouponCode = coupon.code;
+    }
+    const payableSubtotal = Math.max(0, subtotal - discountAmount);
+
     const calc = getDeliveryCalculation({
-      subtotal,
+      subtotal: payableSubtotal,
       coordinates,
       cityOrDistrictText: body.city,
       state: body.state,
@@ -393,8 +420,8 @@ router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => 
       return res.status(400).json({ success: false, error: 'We could not find a delivery rate for this address. Search a Coimbatore address within 25 km or choose one of the listed delivery cities.' });
     }
     const deliveryFee = calc.fee;
-    const convenienceFee = Math.round(subtotal * 0.025 * 100) / 100;
-    const totalAmount = Math.round((subtotal + deliveryFee + convenienceFee) * 100) / 100;
+    const convenienceFee = Math.round(payableSubtotal * 0.025 * 100) / 100;
+    const totalAmount = Math.round((payableSubtotal + deliveryFee + convenienceFee) * 100) / 100;
     const paymentMethod = 'Razorpay (Online)';
     created = await Order.create({
       orderNumber: `SKT-${crypto.randomBytes(5).toString('hex').toUpperCase()}`,
@@ -415,6 +442,8 @@ router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => 
       subtotal,
       deliveryFee,
       convenienceFee,
+      couponCode: appliedCouponCode,
+      discountAmount,
       items,
       totalAmount,
       paymentMethod,

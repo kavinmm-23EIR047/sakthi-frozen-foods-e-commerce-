@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanShippingAddress } from '@/lib/formatAddress';
 import React, { useEffect, useState } from 'react';
 import Script from 'next/script';
 import io from 'socket.io-client';
@@ -35,11 +36,14 @@ import {
   Store,
   Heart,
   HelpCircle,
+  ChevronDown,
+  TicketPercent,
 } from 'lucide-react';
 import Link from 'next/link';
 import NotificationManager from '@/components/NotificationManager';
 import PhonePromptModal from '@/components/PhonePromptModal';
 import { printCommercialBill } from '@/lib/printUtils';
+import OptimizedImage from '@/components/OptimizedImage';
 
 declare global {
   interface Window {
@@ -48,6 +52,11 @@ declare global {
 }
 
 const WHATSAPP_PHONE = '918056389214';
+
+const formatRupees = (value: number | undefined | null) => {
+  const n = Math.round(Number(value || 0) * 100) / 100;
+  return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+};
 
 export default function OrdersAndAccountPage() {
   const router = useRouter();
@@ -65,12 +74,40 @@ export default function OrdersAndAccountPage() {
   const [paymentSuccessOrder, setPaymentSuccessOrder] = useState<string | null>(null);
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [orderFilter, setOrderFilter] = useState<'all' | 'active' | 'cancelled'>('all');
+  const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
 
-  // Live 1-second clock for 30-minute grace period timers
+  // Live 1-second clock for 30-minute grace period timers — only runs while an
+  // online order is still awaiting payment, so the page doesn't re-render every second.
+  const hasPendingTimer = orders.some(
+    (o) => o.paymentMethod === 'Razorpay (Online)' && o.paymentStatus === 'Pending' && !o.isLocked && o.status !== 'Cancelled'
+  );
   useEffect(() => {
+    if (!hasPendingTimer) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [hasPendingTimer]);
+
+  const fetchOrders = async (silent = false, bypassCache = false) => {
+    if (!silent && orders.length === 0) setLoading(true);
+    try {
+      const data = await fetchCachedApi<OrderType[]>('/orders/mine', {
+        cacheKey: 'user_orders_cache',
+        ttlMs: 30000,
+        bypassCache: bypassCache || !silent,
+      });
+      if (data.success && Array.isArray(data.data)) {
+        setOrders(data.data);
+      } else if (!data.success) {
+        setError(data.error || 'Failed to load orders.');
+      }
+    } catch (err: any) {
+      setError(err.message || 'An error occurred.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Real-time socket.io hook for listening to order updates
   useEffect(() => {
@@ -101,26 +138,6 @@ export default function OrdersAndAccountPage() {
       socket.disconnect();
     };
   }, [user]);
-
-  const fetchOrders = async (silent = false, bypassCache = false) => {
-    if (!silent && orders.length === 0) setLoading(true);
-    try {
-      const data = await fetchCachedApi<OrderType[]>('/orders/mine', {
-        cacheKey: 'user_orders_cache',
-        ttlMs: 30000,
-        bypassCache: bypassCache || !silent,
-      });
-      if (data.success && Array.isArray(data.data)) {
-        setOrders(data.data);
-      } else if (!data.success) {
-        setError(data.error || 'Failed to load orders.');
-      }
-    } catch (err: any) {
-      setError(err.message || 'An error occurred.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   useEffect(() => {
     if (!user) {
@@ -279,6 +296,33 @@ export default function OrdersAndAccountPage() {
     const diff = Math.floor((expiryTime - now) / 1000);
     return Math.max(0, diff);
   };
+
+  const orderStates = orders.map((order) => {
+    const isOnline = order.paymentMethod === 'Razorpay (Online)';
+    const isPendingPayment = order.paymentStatus === 'Pending';
+    const remainingSecs = isOnline && isPendingPayment ? getRemainingSeconds(order.createdAt) : 0;
+    const isWithinGracePeriod = remainingSecs > 0 && !order.isLocked && order.paymentStatus !== 'Failed' && order.status !== 'Cancelled';
+    const isExpiredFailed =
+      (isOnline && isPendingPayment && remainingSecs === 0) ||
+      order.paymentStatus === 'Failed' ||
+      (order.status === 'Cancelled' && isPendingPayment);
+    const isPaid = order.paymentStatus === 'Paid' || order.status === 'Confirmed';
+    const isCOD = order.paymentMethod === 'Cash on Delivery';
+    const isCancelled = order.status === 'Cancelled' || order.status === 'Payment Failed';
+    const isConfirmed = !isExpiredFailed && !isCancelled && (isPaid || isCOD);
+    const tone: 'green' | 'amber' | 'red' = isExpiredFailed || isCancelled ? 'red' : isConfirmed ? 'green' : 'amber';
+    const label = isExpiredFailed || isCancelled
+      ? order.status === 'Cancelled'
+        ? order.refundStatus === 'Processed' ? 'Cancelled · Refunded' : 'Cancelled'
+        : 'Payment failed'
+      : isConfirmed
+      ? 'Confirmed'
+      : 'Awaiting payment';
+    return { order, isWithinGracePeriod, isExpiredFailed, isConfirmed, remainingSecs, label, tone };
+  });
+  const visibleOrders = orderStates.filter((state) =>
+    orderFilter === 'all' ? true : orderFilter === 'cancelled' ? state.tone === 'red' : state.tone !== 'red'
+  );
 
   const copyReference = async (orderId: string) => {
     try {
@@ -576,29 +620,67 @@ export default function OrdersAndAccountPage() {
         {/* 3. TAB CONTENT: MY ORDERS */}
         {/* ========================================================================= */}
         {activeTab === 'orders' && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {paymentSuccessOrder && (
-              <div className="p-4 rounded-2xl bg-[#EAF0E5] border border-[#656B4F]/30 text-[#2D3823] flex items-center gap-3 animate-in fade-in slide-in-from-top duration-300">
-                <CheckCircle2 className="w-6 h-6 text-[#656B4F] shrink-0" />
-                <div>
-                  <p className="font-extrabold text-sm">Payment Successful for Order #{paymentSuccessOrder}!</p>
+              <div className="p-3.5 rounded-2xl bg-[#EAF0E5] border border-[#656B4F]/30 text-[#2D3823] flex items-center gap-3">
+                <CheckCircle2 className="w-5 h-5 text-[#656B4F] shrink-0" />
+                <div className="min-w-0">
+                  <p className="font-extrabold text-sm">Payment successful for Order #{paymentSuccessOrder}</p>
                   <p className="text-xs text-[#50563D] mt-0.5">Your order is confirmed and scheduled for cold-chain packing.</p>
                 </div>
               </div>
             )}
 
-            {loading ? (
-              <div className="space-y-4">
-                {[1, 2, 3].map((n) => (
-                  <div key={n} className="bg-white rounded-2xl h-40 animate-pulse border border-stone-200 shadow-xs" />
-                ))}
-              </div>
-            ) : error ? (
-              <div className="p-4 bg-red-50 text-red-800 rounded-2xl border border-red-200 font-bold text-xs sm:text-sm flex items-center justify-between">
+            {error && orders.length > 0 && (
+              <div className="px-4 py-3 bg-red-50 text-red-800 rounded-xl border border-red-200 font-semibold text-xs flex items-center justify-between gap-3">
                 <span>{error}</span>
                 <button
-                  onClick={() => fetchOrders(false)}
-                  className="px-3 py-1 bg-red-800 text-white rounded-lg text-xs hover:bg-red-900 cursor-pointer"
+                  onClick={() => {
+                    setError('');
+                    fetchOrders(true, true);
+                  }}
+                  className="px-3 py-1 bg-red-800 text-white rounded-lg text-xs font-bold hover:bg-red-900 cursor-pointer shrink-0"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {loading && orders.length === 0 ? (
+              <div className="space-y-3">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="bg-white rounded-2xl border border-stone-200 overflow-hidden animate-pulse">
+                    <div className="px-4 sm:px-5 py-3.5 flex items-center justify-between border-b border-stone-100 bg-stone-50/60">
+                      <div className="space-y-2">
+                        <div className="h-3.5 w-32 bg-stone-200 rounded" />
+                        <div className="h-2.5 w-24 bg-stone-200 rounded" />
+                      </div>
+                      <div className="h-6 w-24 bg-stone-200 rounded-full" />
+                    </div>
+                    <div className="p-4 sm:p-5 flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-stone-200 shrink-0" />
+                      <div className="flex-1 space-y-2">
+                        <div className="h-3 w-2/3 bg-stone-200 rounded" />
+                        <div className="h-2.5 w-1/3 bg-stone-200 rounded" />
+                      </div>
+                      <div className="h-4 w-14 bg-stone-200 rounded" />
+                    </div>
+                    <div className="px-4 sm:px-5 py-3 border-t border-stone-100 flex gap-2">
+                      <div className="h-8 w-24 bg-stone-200 rounded-lg" />
+                      <div className="h-8 w-24 bg-stone-200 rounded-lg" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : error && orders.length === 0 ? (
+              <div className="p-4 bg-red-50 text-red-800 rounded-2xl border border-red-200 font-bold text-xs sm:text-sm flex items-center justify-between gap-3">
+                <span>{error}</span>
+                <button
+                  onClick={() => {
+                    setError('');
+                    fetchOrders(false, true);
+                  }}
+                  className="px-3 py-1.5 bg-red-800 text-white rounded-lg text-xs hover:bg-red-900 cursor-pointer shrink-0"
                 >
                   Retry
                 </button>
@@ -608,7 +690,7 @@ export default function OrdersAndAccountPage() {
                 <div className="w-16 h-16 rounded-2xl bg-[#EAF0E5] flex items-center justify-center mx-auto mb-4 text-[#50563D]">
                   <Package className="w-8 h-8" />
                 </div>
-                <h3 className="text-lg sm:text-xl font-black text-stone-900 font-display">No Orders Found Yet</h3>
+                <h3 className="text-lg sm:text-xl font-black text-stone-900 font-display">No orders yet</h3>
                 <p className="text-xs sm:text-sm text-stone-600 mt-1.5 mb-6 max-w-sm mx-auto leading-relaxed">
                   You haven&apos;t placed any plant-based orders yet. Explore our juicy soya chaap, veg mutton chukka, and crispy momos!
                 </p>
@@ -637,293 +719,289 @@ export default function OrdersAndAccountPage() {
                 </div>
               </div>
             ) : (
-              <div className="space-y-6">
-                {orders.map((order, orderIdx) => {
-                  const isOnline = order.paymentMethod === 'Razorpay (Online)';
-                  const isPendingPayment = order.paymentStatus === 'Pending';
-                  const remainingSecs = isOnline && isPendingPayment ? getRemainingSeconds(order.createdAt) : 0;
-                  const isWithinGracePeriod = remainingSecs > 0 && !order.isLocked && order.paymentStatus !== 'Failed';
-                  const isExpiredFailed =
-                    (isOnline && isPendingPayment && remainingSecs === 0) ||
-                    order.paymentStatus === 'Failed' ||
-                    (order.status === 'Cancelled' && isPendingPayment);
-                  const isPaid = order.paymentStatus === 'Paid' || order.status === 'Confirmed';
-                  const isCOD = order.paymentMethod === 'Cash on Delivery';
-
-                  const mins = Math.floor(remainingSecs / 60);
-                  const secs = remainingSecs % 60;
-
-                  const whatsappQueryUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(
-                    `Hi Sakthi Frozen Foods, I have a question regarding my Order #${order.orderNumber}.`
-                  )}`;
-
-                  return (
-                    <div
-                      key={order.id || (order as any)._id || order.orderNumber || `order-${orderIdx}`}
-                      className="bg-white rounded-3xl border border-stone-200 shadow-xs overflow-hidden transition-shadow hover:shadow-md"
+              <>
+                {/* Filter chips */}
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-1 px-1">
+                  {([
+                    { key: 'all', label: 'All orders', count: orderStates.length },
+                    { key: 'active', label: 'Active', count: orderStates.filter((s) => s.tone !== 'red').length },
+                    { key: 'cancelled', label: 'Cancelled / Failed', count: orderStates.filter((s) => s.tone === 'red').length },
+                  ] as const).map((chip) => (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      onClick={() => setOrderFilter(chip.key)}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                        orderFilter === chip.key
+                          ? 'bg-[#50563D] text-white border-[#50563D]'
+                          : 'bg-white text-stone-600 border-stone-200 hover:border-[#656B4F]/50 hover:text-stone-900'
+                      }`}
                     >
-                      {/* Order Card Header */}
-                      <div className="bg-[#FAFBF7] px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200">
-                        <div>
-                          <span className="text-xs font-black text-[#262E1F] uppercase tracking-wider block mb-0.5 font-mono">
-                            Order #{order.orderNumber}
-                          </span>
-                          <span suppressHydrationWarning className="text-[11px] sm:text-xs font-semibold text-stone-500 block">
-                            Placed on{' '}
-                            {new Date(order.createdAt).toLocaleDateString('en-IN', {
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </div>
+                      {chip.label}
+                      <span className={`ml-1.5 ${orderFilter === chip.key ? 'text-white/80' : 'text-stone-400'}`}>{chip.count}</span>
+                    </button>
+                  ))}
+                </div>
 
-                        <div className="flex flex-col items-start sm:items-end gap-0.5">
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400">
-                            Total Paid Amount
-                          </span>
-                          <span className="text-lg sm:text-xl font-black text-[#1A1E16]">₹{order.totalAmount}</span>
-                          {order.convenienceFee ? (
-                            <span className="text-[10px] font-bold text-[#656B4F]">
-                              (Incl. ₹{order.convenienceFee} handling fee)
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
+                {visibleOrders.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-stone-500 bg-white rounded-2xl border border-dashed border-stone-300">
+                    No orders in this list.
+                  </div>
+                ) : (
+                  <div className="space-y-3 sm:space-y-4">
+                    {visibleOrders.map(({ order, isWithinGracePeriod, isExpiredFailed, isConfirmed, remainingSecs, label, tone }, orderIdx) => {
+                      const orderKey = order.id || (order as any)._id || order.orderNumber || `order-${orderIdx}`;
+                      const mins = Math.floor(remainingSecs / 60);
+                      const secs = remainingSecs % 60;
+                      const itemCount = order.items.reduce((sum, item) => sum + (item.quantity || 0), 0);
+                      const isExpanded = Boolean(expandedOrders[orderKey]);
+                      const shownItems = isExpanded ? order.items : order.items.slice(0, 3);
+                      const hiddenCount = order.items.length - shownItems.length;
+                      const canCancel = (order.status === 'Pending' || order.status === 'Awaiting Payment') && !isExpiredFailed;
+                      const address = cleanShippingAddress(order.shippingAddress);
+                      const discount = Number(order.discountAmount || 0);
+                      const whatsappQueryUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(
+                        `Hi Sakthi Frozen Foods, I have a question regarding my Order #${order.orderNumber}.`
+                      )}`;
 
-                      <div className="p-5 sm:p-6">
-                        {/* 30-Minute Grace Alert Bar for Pending Online Orders */}
-                        {isWithinGracePeriod && (
-                          <div className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5">
-                              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping shrink-0" />
-                              <div>
-                                <p className="text-xs font-black text-amber-950">
-                                  Payment Pending — {mins}m {secs.toString().padStart(2, '0')}s remaining to complete
-                                </p>
-                                <p className="text-[11px] text-amber-800">
-                                  Please complete payment within 30 minutes to confirm your order.
-                                </p>
-                              </div>
-                            </div>
+                      const toneCls =
+                        tone === 'red'
+                          ? 'bg-red-50 text-red-700 border-red-200'
+                          : tone === 'green'
+                          ? 'bg-[#EAF0E5] text-[#2D3823] border-[#656B4F]/30'
+                          : 'bg-amber-50 text-amber-800 border-amber-200';
+                      const StatusIcon = tone === 'red' ? XCircle : tone === 'green' ? CheckCircle2 : Clock;
 
-                            <button
-                              onClick={() => handleRetryPayment(order)}
-                              disabled={retryingOrderId === order.id}
-                              className="px-4 py-2 bg-[#50563D] hover:bg-[#3D422E] text-white rounded-xl font-black text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all disabled:opacity-50 shrink-0 cursor-pointer"
-                            >
-                              {retryingOrderId === order.id ? (
-                                <>
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                                  <span>Connecting...</span>
-                                </>
-                              ) : (
-                                <>
-                                  <CreditCard className="w-3.5 h-3.5" />
-                                  <span>Pay Now / Retry</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Expired Notice */}
-                        {isExpiredFailed && (
-                          <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-3">
-                            <Lock className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                            <div className="text-xs">
-                              <p className="font-black text-red-900">Payment Window Expired — Order Cancelled</p>
-                              <p className="text-red-700 mt-0.5">
-                                This order can no longer be paid. You can place a fresh order anytime.
-                              </p>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="flex flex-col md:flex-row gap-6 md:gap-8 justify-between">
-                          {/* Items List */}
-                          <div className="flex-1 space-y-4">
-                            {order.items.map((item, idx) => (
-                              <div key={idx} className="flex items-start gap-3.5 sm:gap-4">
-                                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#50563D] text-white flex items-center justify-center font-black text-xs shadow-xs shrink-0">
-                                  {item.quantity}x
-                                </div>
-                                <div>
-                                  <h4 className="text-sm sm:text-base font-extrabold text-stone-900 leading-snug">
-                                    {item.name}
-                                  </h4>
-                                  <div className="text-xs font-bold text-[#50563D] mt-0.5">
-                                    {item.weight} • ₹{item.price} each
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-
-                            {/* Reference ID */}
-                            <div className="mt-4 pt-3 border-t border-stone-200/80">
-                              <p className="text-[10px] font-black uppercase tracking-wider text-[#656B4F] mb-1">
-                                Reference Order ID
-                              </p>
-                              <div className="flex items-center gap-2">
-                                <code className="text-[11px] font-mono font-bold text-stone-800 bg-stone-100 px-2 py-1 rounded-md border border-stone-200 select-all">
-                                  {order.id}
-                                </code>
-                                <button
-                                  onClick={() => copyReference(order.id)}
-                                  className="p-1.5 rounded-md hover:bg-[#EAF0E5] transition-colors cursor-pointer"
-                                  title="Copy reference"
-                                >
-                                  {copiedRef === order.id ? (
-                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                                  ) : (
-                                    <Copy className="w-3.5 h-3.5 text-stone-500" />
-                                  )}
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Right Column: Status & Direct Actions */}
-                          <div className="w-full md:w-64 space-y-4 border-t md:border-t-0 md:border-l border-stone-200 pt-4 md:pt-0 md:pl-6">
-                            <div>
-                              <span className="block text-xs font-black uppercase tracking-wider text-stone-400 mb-1.5">
-                                Order Status
-                              </span>
-                              <div
-                                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-black ${
-                                  isExpiredFailed
-                                    ? 'bg-red-50 text-red-800 border-red-200'
-                                    : isPaid || isCOD || order.status === 'Confirmed'
-                                    ? 'bg-[#EAF0E5] text-[#2D3823] border-[#656B4F]/30'
-                                    : 'bg-amber-50 text-amber-800 border-amber-200'
-                                }`}
-                              >
-                                {isExpiredFailed ? (
-                                  <XCircle className="w-4 h-4 text-red-600" />
-                                ) : isPaid || isCOD || order.status === 'Confirmed' ? (
-                                  <CheckCircle2 className="w-4 h-4 text-[#50563D]" />
-                                ) : (
-                                  <Clock className="w-4 h-4 text-amber-600" />
-                                )}
-                                <span>
-                                  {isExpiredFailed
-                                    ? order.status === 'Cancelled'
-                                      ? 'Order Cancelled'
-                                      : 'Payment Failed'
-                                    : isPaid || isCOD || order.status === 'Confirmed'
-                                    ? 'Order Confirmed'
-                                    : 'Awaiting Payment'}
+                      return (
+                        <article
+                          key={orderKey}
+                          className={`bg-white rounded-2xl border shadow-xs overflow-hidden ${
+                            isWithinGracePeriod ? 'border-amber-300' : 'border-stone-200'
+                          }`}
+                        >
+                          {/* Header */}
+                          <header className="px-4 sm:px-5 py-3 bg-[#FAFBF7] border-b border-stone-200/80 flex items-start sm:items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <h3 className="text-sm font-black text-[#262E1F] font-mono tracking-wide">
+                                  #{order.orderNumber}
+                                </h3>
+                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold ${toneCls}`}>
+                                  <StatusIcon className="w-3 h-3" />
+                                  {label}
                                 </span>
                               </div>
-                            </div>
-
-                            <div>
-                              <span className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-0.5">
-                                Payment Mode
-                              </span>
-                              <p className="text-xs font-bold text-stone-900">{order.paymentMethod}</p>
-                            </div>
-
-                            <div>
-                              <span className="block text-[10px] font-black uppercase tracking-wider text-stone-400 mb-0.5">
-                                Shipping Address
-                              </span>
-                              <p className="text-xs font-semibold text-stone-600 leading-snug">
-                                {order.shippingAddress}
+                              <p suppressHydrationWarning className="text-[11px] sm:text-xs text-stone-500 mt-0.5">
+                                {new Date(order.createdAt).toLocaleString('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                })}
+                                <span className="mx-1.5 text-stone-300">•</span>
+                                {itemCount} {itemCount === 1 ? 'item' : 'items'}
                               </p>
                             </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                                {isConfirmed && order.paymentStatus === 'Paid' ? 'Paid' : 'Total'}
+                              </p>
+                              <p className="text-base sm:text-lg font-black text-[#1A1E16] leading-tight">
+                                {formatRupees(order.totalAmount)}
+                              </p>
+                            </div>
+                          </header>
 
-                            {/* Action Buttons */}
-                            <div className="pt-2 space-y-2">
+                          {/* Payment pending / expired banners */}
+                          {isWithinGracePeriod && (
+                            <div className="px-4 sm:px-5 py-2.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-3">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="relative flex w-2 h-2 shrink-0">
+                                  <span className="absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75 animate-ping" />
+                                  <span className="relative inline-flex w-2 h-2 rounded-full bg-amber-500" />
+                                </span>
+                                <p className="text-xs font-bold text-amber-950 truncate">
+                                  Complete payment in{' '}
+                                  <span className="font-mono tabular-nums">
+                                    {mins}:{secs.toString().padStart(2, '0')}
+                                  </span>
+                                </p>
+                              </div>
+                              <span className="text-[11px] text-amber-800 hidden sm:inline">Unpaid orders auto-cancel after 30 min</span>
+                            </div>
+                          )}
+                          {isExpiredFailed && (
+                            <div className="px-4 sm:px-5 py-2.5 bg-red-50 border-b border-red-100 flex items-center gap-2 text-xs">
+                              <Lock className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                              <p className="text-red-800">
+                                <span className="font-bold">Payment window expired.</span>{' '}
+                                <span className="text-red-700">This order can&apos;t be paid now. You can place a fresh order anytime.</span>
+                              </p>
+                            </div>
+                          )}
+
+                          {/* Items */}
+                          <ul className="divide-y divide-stone-100 px-4 sm:px-5">
+                            {shownItems.map((item, idx) => (
+                              <li key={`${item.productId || item.name}-${idx}`} className="py-3 flex items-center gap-3">
+                                <div className="relative w-12 h-12 rounded-xl overflow-hidden bg-[#EAF0E5] border border-stone-200/80 shrink-0">
+                                  {item.image ? (
+                                    <OptimizedImage src={item.image} alt={item.name} width={120} className="w-full h-full object-cover" />
+                                  ) : (
+                                    <div className="w-full h-full flex items-center justify-center text-[#50563D]">
+                                      <Package className="w-5 h-5" />
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-bold text-stone-900 leading-snug line-clamp-2">{item.name}</p>
+                                  <p className="text-xs text-stone-500 mt-0.5">
+                                    {item.weight ? <span className="font-semibold text-[#50563D]">{item.weight}</span> : null}
+                                    {item.weight ? <span className="mx-1 text-stone-300">•</span> : null}
+                                    Qty {item.quantity} × {formatRupees(item.price)}
+                                  </p>
+                                </div>
+                                <p className="text-sm font-bold text-stone-900 shrink-0 tabular-nums">
+                                  {formatRupees(item.price * item.quantity)}
+                                </p>
+                              </li>
+                            ))}
+                          </ul>
+                          {order.items.length > 3 && (
+                            <div className="px-4 sm:px-5 pb-2">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedOrders((cur) => ({ ...cur, [orderKey]: !cur[orderKey] }))}
+                                className="text-xs font-bold text-[#50563D] hover:underline cursor-pointer inline-flex items-center gap-1"
+                              >
+                                {isExpanded ? 'Show less' : `+ ${hiddenCount} more ${hiddenCount === 1 ? 'item' : 'items'}`}
+                                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Delivery + payment info */}
+                          <div className="mx-4 sm:mx-5 mb-3 mt-1 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-2 sm:gap-6 rounded-xl bg-stone-50 border border-stone-200/70 px-3.5 py-2.5 text-xs">
+                            <div className="flex items-start gap-2 min-w-0">
+                              <MapPin className="w-3.5 h-3.5 text-[#50563D] shrink-0 mt-0.5" />
+                              <p className="text-stone-600 leading-snug line-clamp-2" title={address}>
+                                <span className="font-bold text-stone-800">{order.customerName || 'Deliver to'}</span>
+                                {address ? <span>, {address}</span> : null}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end text-stone-600">
+                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                <CreditCard className="w-3.5 h-3.5 text-[#50563D]" />
+                                {order.paymentMethod === 'Razorpay (Online)' ? 'Online payment' : order.paymentMethod}
+                              </span>
+                              {discount > 0 && (
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap font-bold text-[#B4541B]">
+                                  <TicketPercent className="w-3.5 h-3.5" />
+                                  Saved {formatRupees(discount)}
+                                </span>
+                              )}
+                              {order.refundStatus && order.refundStatus !== 'None' && (
+                                <span className="whitespace-nowrap font-bold text-sky-700">Refund {order.refundStatus.toLowerCase()}</span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Actions */}
+                          <footer className="px-4 sm:px-5 py-3 border-t border-stone-200/80 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => copyReference(order.id)}
+                              className="self-start inline-flex items-center gap-1.5 text-[11px] text-stone-500 hover:text-stone-800 cursor-pointer"
+                              title="Copy reference ID"
+                            >
+                              <span>Ref:</span>
+                              <span className="font-mono">{String(order.id).slice(-10)}</span>
+                              {copiedRef === order.id ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+
+                            <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:justify-end gap-2">
                               {isWithinGracePeriod && (
                                 <button
                                   onClick={() => handleRetryPayment(order)}
                                   disabled={retryingOrderId === order.id}
-                                  className="w-full rounded-xl bg-[#50563D] hover:bg-[#3D422E] px-3.5 py-2.5 text-xs font-black text-white transition-colors disabled:opacity-50 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                                  className="col-span-2 sm:col-span-1 order-first sm:order-last h-9 px-4 rounded-lg bg-[#50563D] hover:bg-[#3D422E] text-white text-xs font-black inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60 cursor-pointer"
                                 >
                                   {retryingOrderId === order.id ? (
                                     <>
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                                      <span>Connecting...</span>
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      Connecting...
                                     </>
                                   ) : (
                                     <>
                                       <CreditCard className="w-3.5 h-3.5" />
-                                      <span>Pay Now (Retry)</span>
+                                      Pay {formatRupees(order.totalAmount)} now
                                     </>
                                   )}
                                 </button>
                               )}
 
-                              {isPaid || isCOD || order.status === 'Confirmed' ? (
-                                <div className="grid grid-cols-2 gap-2 w-full">
-                                  <button
-                                    onClick={() => printCommercialBill(order)}
-                                    className="w-full rounded-xl border border-stone-300 bg-white hover:bg-stone-50 px-2 py-2 text-xs font-bold text-stone-700 transition-colors shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer text-center"
-                                    title="Print packing slip"
-                                  >
-                                    <Printer className="w-3.5 h-3.5 text-[#50563D]" />
-                                    <span>Print Slip</span>
-                                  </button>
-
+                              {isConfirmed && (
+                                <>
                                   <button
                                     onClick={() => openInvoice(order.id)}
-                                    className="w-full rounded-xl border border-stone-300 bg-white hover:bg-stone-50 px-2 py-2 text-xs font-bold text-stone-700 transition-colors shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer text-center"
+                                    className="h-9 px-3 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-xs font-bold text-stone-700 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                                     title="Download PDF invoice"
                                   >
                                     <FileText className="w-3.5 h-3.5 text-[#50563D]" />
-                                    <span>Invoice</span>
+                                    Invoice
                                   </button>
-
-                                  <a
-                                    href={whatsappQueryUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="col-span-2 w-full rounded-xl bg-[#25D366] hover:bg-[#20ba59] px-3 py-2 text-xs font-bold text-white transition-colors shadow-xs flex items-center justify-center gap-1.5 cursor-pointer text-center"
+                                  <button
+                                    onClick={() => printCommercialBill(order)}
+                                    className="h-9 px-3 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-xs font-bold text-stone-700 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                                    title="Print order slip"
                                   >
-                                    <MessageCircle className="w-3.5 h-3.5" />
-                                    <span>WhatsApp Support</span>
-                                  </a>
-                                </div>
-                              ) : (
-                                <a
-                                  href={whatsappQueryUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="w-full rounded-xl bg-[#25D366] hover:bg-[#20ba59] px-3 py-2 text-xs font-bold text-white transition-colors shadow-xs flex items-center justify-center gap-1.5 cursor-pointer text-center"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                  <span>WhatsApp Help</span>
-                                </a>
+                                    <Printer className="w-3.5 h-3.5 text-[#50563D]" />
+                                    Print
+                                  </button>
+                                </>
                               )}
 
-                              {(order.status === 'Pending' || order.status === 'Awaiting Payment') &&
-                                !isExpiredFailed && (
-                                  <button
-                                    onClick={() => cancelOrder(order.id)}
-                                    disabled={cancellingId === order.id}
-                                    className="w-full rounded-xl border border-red-300 bg-red-50 hover:bg-red-100 px-3.5 py-2 text-xs font-bold text-red-800 transition-colors disabled:opacity-50 shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
-                                  >
-                                    {cancellingId === order.id ? (
-                                      <>
-                                        <Loader2 className="w-3.5 h-3.5 animate-spin text-red-800" />
-                                        <span>Cancelling...</span>
-                                      </>
-                                    ) : (
-                                      'Cancel Order'
-                                    )}
-                                  </button>
-                                )}
+                              <a
+                                href={whatsappQueryUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`h-9 px-3 rounded-lg border border-[#25D366]/40 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-xs font-bold text-[#128C4A] inline-flex items-center justify-center gap-1.5 transition-colors ${
+                                  isConfirmed ? 'col-span-2 sm:col-span-1' : canCancel ? '' : 'col-span-2 sm:col-span-1'
+                                }`}
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                Help
+                              </a>
+
+                              {canCancel && (
+                                <button
+                                  onClick={() => cancelOrder(order.id)}
+                                  disabled={cancellingId === order.id}
+                                  className="h-9 px-3 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-xs font-bold text-red-700 inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60 cursor-pointer"
+                                >
+                                  {cancellingId === order.id ? (
+                                    <>
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      Cancelling...
+                                    </>
+                                  ) : (
+                                    'Cancel order'
+                                  )}
+                                </button>
+                              )}
                             </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                          </footer>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}

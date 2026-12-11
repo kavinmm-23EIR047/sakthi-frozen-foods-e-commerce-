@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanShippingAddress, addressIncludes } from '@/lib/formatAddress';
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -377,13 +378,13 @@ export default function OrderSuccessPage() {
                       <div className="flex items-start gap-2 pt-1 border-t border-stone-100">
                         <MapPin className="w-3.5 h-3.5 text-[#656B4F] shrink-0 mt-0.5" />
                         <div className="leading-relaxed font-semibold text-[#1A1E16]">
-                          {order.shippingAddress}
-                          {order.landmark && (
+                          {cleanShippingAddress(order.shippingAddress)}
+                          {order.landmark && !addressIncludes(order.shippingAddress, order.landmark) && (
                             <span className="block text-stone-500 text-[11px] mt-0.5">
                               Landmark: {order.landmark}
                             </span>
                           )}
-                          {(order.city || order.pincode) && (
+                          {(order.city || order.pincode) && !addressIncludes(order.shippingAddress, order.pincode) && (
                             <span className="block text-[#50563D] font-bold text-[11px] mt-0.5">
                               {order.city} {order.pincode ? `- ${order.pincode}` : ''}
                             </span>
@@ -415,6 +416,13 @@ export default function OrderSuccessPage() {
                           ₹{order.subtotal ?? (order.totalAmount - (order.deliveryFee || 0) - (order.convenienceFee || 0))}
                         </span>
                       </div>
+
+                      {Boolean(order.discountAmount) && (
+                        <div className="flex justify-between text-[#B4541B]">
+                          <span>Coupon {order.couponCode ? `(${order.couponCode})` : 'discount'}:</span>
+                          <span className="font-bold">−₹{order.discountAmount}</span>
+                        </div>
+                      )}
 
                       <div className="flex justify-between items-center">
                         <span>Cold-Chain Express Delivery:</span>

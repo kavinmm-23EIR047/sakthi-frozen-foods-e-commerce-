@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanShippingAddress, getAddressPin, addressIncludes } from '@/lib/formatAddress';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import io from 'socket.io-client';
@@ -51,13 +52,15 @@ import {
   Lock,
   AlertTriangle,
   Snowflake,
-  Loader2
+  Loader2,
+  TicketPercent
 } from 'lucide-react';
 import { ProductType, OrderType, UserType, CategoryType } from '@/lib/types';
 import { fetchApi, getCachedData, setCachedData, invalidateCache } from '@/lib/apiConfig';
 import { printCommercialBill } from '@/lib/printUtils';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer } from 'recharts';
 import ImageUploader from '@/components/ImageUploader';
+import CouponsManager from '@/components/admin/CouponsManager';
 import OptimizedImage from '@/components/OptimizedImage';
 import AnalyticsDashboard from '@/components/admin/AnalyticsDashboard';
 import { NotificationsPage } from './notifications/NotificationsPage';
@@ -102,7 +105,7 @@ function playNewOrderSound() {
 }
 
 export default function AdminPortalPage() {
-  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'categories' | 'orders' | 'logs' | 'users' | 'reviews' | 'notifications'>('orders');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'products' | 'categories' | 'coupons' | 'orders' | 'logs' | 'users' | 'reviews' | 'notifications'>('orders');
 
   // Data states
   const [products, setProducts] = useState<ProductType[]>([]);
@@ -629,7 +632,11 @@ export default function AdminPortalPage() {
 
   // Helper functions for Orders
   const getGoogleMapsUrl = (address: string, landmark?: string | null, city?: string | null, state?: string | null, pincode?: string | null) => {
-    const query = [address, landmark, city, state, pincode].filter(Boolean).join(', ');
+    // Prefer the exact pin saved at checkout; otherwise search the clean address text.
+    const pin = getAddressPin(address);
+    if (pin) return `https://www.google.com/maps/search/?api=1&query=${pin.lat},${pin.lng}`;
+    const clean = cleanShippingAddress(address);
+    const query = [clean, landmark, city, state, pincode].filter((v) => v && (v === clean || !addressIncludes(clean, v))).join(', ');
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query || address || 'India')}`;
   };
 
@@ -638,7 +645,7 @@ export default function AdminPortalPage() {
     const cleanPhone = rawPhone.replace(/\D/g, '');
     const phoneWithCountry = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
     const msg = encodeURIComponent(
-      `Hello ${ord.customerName}! 🌿\n\nThis is regarding your Sakthi Frozen Plant-Based Meat Order #${ord.orderNumber}.\n\n📦 Order Status: ${ord.status}\n💰 Total Amount: ₹${ord.totalAmount}\n📍 Delivery Address: ${ord.shippingAddress}\n\nThank you for choosing Sakthi Frozen Foods! For queries, reply directly to this chat.`
+      `Hello ${ord.customerName}! 🌿\n\nThis is regarding your Sakthi Frozen Plant-Based Meat Order #${ord.orderNumber}.\n\n📦 Order Status: ${ord.status}\n💰 Total Amount: ₹${ord.totalAmount}\n📍 Delivery Address: ${cleanShippingAddress(ord.shippingAddress)}\n\nThank you for choosing Sakthi Frozen Foods! For queries, reply directly to this chat.`
     );
     return `https://wa.me/${phoneWithCountry}?text=${msg}`;
   };
@@ -987,6 +994,7 @@ export default function AdminPortalPage() {
               ['analytics', 'Analytics', BarChart2, null],
               ['products', 'Products', Package, products.length],
               ['categories', 'Categories', List, categories.length],
+              ['coupons', 'Coupons', TicketPercent, null],
               ['orders', 'Orders', ShoppingBag, orders.length],
               ['logs', 'Business Logs', AlertCircle, issueOrders.length],
               ['users', 'Users', Users, users.length],
@@ -1167,6 +1175,8 @@ export default function AdminPortalPage() {
         )}
 
         {activeTab === 'notifications' && <NotificationsPage />}
+
+        {activeTab === 'coupons' && <CouponsManager products={products} />}
 
         {/* TAB 1: PRODUCTS (CRUD) */}
         {activeTab === 'products' && (
@@ -1793,7 +1803,7 @@ export default function AdminPortalPage() {
                           {/* Shipping Address with Direct Google Maps Directions */}
                           <td className="py-3.5 px-4 align-top max-w-xs">
                             <div className="text-[11px] text-[#1E201D] font-medium line-clamp-2 leading-relaxed">
-                              {ord.shippingAddress}
+                              {cleanShippingAddress(ord.shippingAddress)}
                             </div>
                             {ord.landmark && (
                               <div className="text-[10px] text-[#61665D] mt-0.5 font-semibold">
@@ -1816,7 +1826,7 @@ export default function AdminPortalPage() {
                               </a>
 
                               <button
-                                onClick={() => copyToClipboard(ord.shippingAddress, 'Address')}
+                                onClick={() => copyToClipboard(cleanShippingAddress(ord.shippingAddress), 'Address')}
                                 className="px-2 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-[10px] font-bold flex items-center gap-1 transition-colors"
                                 title="Copy Address for Delivery Courier App"
                               >
@@ -2029,7 +2039,7 @@ export default function AdminPortalPage() {
                     <div className="bg-gray-50 p-3 rounded-xl border border-gray-200 space-y-2">
                       <div>
                         <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block">Delivery Address</span>
-                        <p className="text-xs text-[#1E201D] font-medium leading-relaxed mt-0.5">{ord.shippingAddress}</p>
+                        <p className="text-xs text-[#1E201D] font-medium leading-relaxed mt-0.5">{cleanShippingAddress(ord.shippingAddress)}</p>
                         {ord.landmark && (
                           <p className="text-[11px] text-gray-600 font-semibold mt-0.5">Landmark: {ord.landmark}</p>
                         )}
@@ -2049,7 +2059,7 @@ export default function AdminPortalPage() {
                         </a>
 
                         <button
-                          onClick={() => copyToClipboard(ord.shippingAddress, 'Address')}
+                          onClick={() => copyToClipboard(cleanShippingAddress(ord.shippingAddress), 'Address')}
                           className="min-h-10 px-3 rounded-xl bg-white border border-gray-300 text-gray-700 font-bold text-xs flex items-center justify-center gap-1 hover:bg-gray-100"
                           title="Copy Address"
                         >
@@ -2394,7 +2404,7 @@ export default function AdminPortalPage() {
                         {/* Delivery Destination */}
                         <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block">Delivery Address</span>
-                          <p className="text-xs text-[#1E201D] font-medium leading-relaxed">{ord.shippingAddress}</p>
+                          <p className="text-xs text-[#1E201D] font-medium leading-relaxed">{cleanShippingAddress(ord.shippingAddress)}</p>
                           {ord.landmark && (
                             <p className="text-[11px] text-gray-600 font-semibold">Landmark: {ord.landmark}</p>
                           )}
@@ -2411,7 +2421,7 @@ export default function AdminPortalPage() {
                             </a>
 
                             <button
-                              onClick={() => copyToClipboard(ord.shippingAddress, 'Address')}
+                              onClick={() => copyToClipboard(cleanShippingAddress(ord.shippingAddress), 'Address')}
                               className="min-h-10 px-3 rounded-xl bg-white border border-gray-300 text-gray-700 font-bold text-xs hover:bg-gray-100"
                               title="Copy Address"
                             >
@@ -2529,7 +2539,7 @@ export default function AdminPortalPage() {
                         </div>
 
                         <p className="font-extrabold text-sm text-[#1E201D]">
-                          {ord.customerName} • <span className="font-normal text-[#61665D]">{ord.shippingAddress}</span>
+                          {ord.customerName} • <span className="font-normal text-[#61665D]">{cleanShippingAddress(ord.shippingAddress)}</span>
                         </p>
 
                         <p className="text-xs text-[#61665D]">
@@ -3300,7 +3310,7 @@ export default function AdminPortalPage() {
 
                   <div>
                     <p className="text-xs text-[#1E201D] font-medium leading-relaxed">
-                      {selectedOrderModal.shippingAddress}
+                      {cleanShippingAddress(selectedOrderModal.shippingAddress)}
                     </p>
                     {selectedOrderModal.landmark && (
                       <p className="text-[11px] text-[#61665D] font-semibold mt-0.5">
@@ -3329,7 +3339,7 @@ export default function AdminPortalPage() {
                     </a>
 
                     <button
-                      onClick={() => copyToClipboard(selectedOrderModal.shippingAddress, 'Address')}
+                      onClick={() => copyToClipboard(cleanShippingAddress(selectedOrderModal.shippingAddress), 'Address')}
                       className="min-h-10 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs flex items-center justify-center gap-1"
                       title="Copy Address"
                     >
@@ -3603,7 +3613,7 @@ export default function AdminPortalPage() {
                       <p className="text-stone-600 break-words">Email: {invoiceOrder.customerEmail}</p>
                     )}
                     <p className="text-stone-600 text-[10.5px] line-clamp-2 leading-tight">
-                      Address: {invoiceOrder.shippingAddress}
+                      Address: {cleanShippingAddress(invoiceOrder.shippingAddress)}
                     </p>
                   </div>
                 </div>
@@ -3617,7 +3627,7 @@ export default function AdminPortalPage() {
                   <div className="p-2.5 space-y-0.5 text-[11px]">
                     <p className="font-black text-[#1E201D] text-xs">{invoiceOrder.customerName}</p>
                     <p className="text-stone-700 line-clamp-2 text-[10.5px] leading-tight">
-                      {invoiceOrder.shippingAddress}
+                      {cleanShippingAddress(invoiceOrder.shippingAddress)}
                     </p>
                     {invoiceOrder.landmark && (
                       <p className="text-[10px] text-[#50563D] font-bold">

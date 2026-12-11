@@ -56,6 +56,8 @@ export interface OrderType {
   subtotal?: number;
   deliveryFee?: number;
   convenienceFee?: number;
+  couponCode?: string | null;
+  discountAmount?: number;
   totalAmount: number;
   paymentMethod: string;
   paymentStatus?: 'Pending' | 'Paid' | 'Failed' | 'Refunded';

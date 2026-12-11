@@ -1,4 +1,5 @@
 const Notification = require('../models/Notification');
+const Order = require('../models/Order');
 const {
   sendMail,
   sendAdminOrderNotification,
@@ -35,13 +36,26 @@ function providerError(message, statusCode, retryable = undefined) {
   return error;
 }
 
-async function sendEmail({ recipient, subject, message, html, pdfBase64, pdfFilename }) {
+// Invoice PDFs are generated at send time from the order instead of being stored inside
+// the notification record. That keeps the record tiny, so saving it can't fail on a slow DB link.
+async function buildInvoiceAttachment({ pdfBase64, pdfFilename, orderId, channel }) {
+  if (pdfBase64) return { filename: pdfFilename || 'Invoice.pdf', content: pdfBase64, contentType: 'application/pdf' };
+  if (channel !== 'customer-email' || !orderId || !pdfFilename) return null;
   try {
-    const attachments = pdfBase64 ? [{
-      filename: pdfFilename || 'Invoice.pdf',
-      content: pdfBase64,
-      contentType: 'application/pdf',
-    }] : [];
+    const order = await Order.findById(orderId);
+    if (!order) return null;
+    const buffer = await generateInvoicePdf(order);
+    return { filename: pdfFilename, content: buffer, contentType: 'application/pdf' };
+  } catch (err) {
+    console.warn('Could not generate invoice PDF for email:', err.message);
+    return null;
+  }
+}
+
+async function sendEmail({ recipient, subject, message, html, pdfBase64, pdfFilename, orderId, channel }) {
+  try {
+    const invoice = await buildInvoiceAttachment({ pdfBase64, pdfFilename, orderId, channel });
+    const attachments = invoice ? [invoice] : [];
 
     await sendMail({
       to: recipient,
@@ -123,6 +137,9 @@ async function deliverNotification(notificationId) {
 
 async function dispatchNotification({ notificationKey, eventType, channel, recipient, subject, message, html, pdfBase64, pdfFilename, orderId }) {
   let notification;
+  // Retry the save a few times: if it never lands in the DB, the retry worker can't pick it up
+  // later and the email would be lost for good.
+  for (let attempt = 1; attempt <= 3 && !notification; attempt += 1) {
   try {
     notification = await Notification.findOneAndUpdate(
       { notificationKey },
@@ -147,7 +164,9 @@ async function dispatchNotification({ notificationKey, eventType, channel, recip
     );
   } catch (error) {
     if (error.code === 11000) notification = await Notification.findOne({ notificationKey });
-    else throw error;
+    else if (attempt >= 3) throw error;
+    else await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+  }
   }
   if (!notification || notification.status === 'Sent') return notification;
   return deliverNotification(notification._id);
@@ -201,13 +220,6 @@ async function queueOrderNotifications(order, eventType) {
 
   if (shouldSendCustomerInvoice) {
     const customerHtml = buildUserOrderEmail(order);
-    let pdfBase64 = null;
-    try {
-      const pdfBuffer = await generateInvoicePdf(order);
-      pdfBase64 = pdfBuffer.toString('base64');
-    } catch (err) {
-      console.warn('Could not generate PDF buffer for notification:', err.message);
-    }
 
     jobs.push(
       dispatchNotification({
@@ -218,7 +230,6 @@ async function queueOrderNotifications(order, eventType) {
         subject: `✅ Order Confirmed & Invoice #${order.orderNumber} - Sakthi Frozen Foods`,
         message: `Your order #${order.orderNumber} for ₹${Number(order.totalAmount).toFixed(2)} has been confirmed.`,
         html: customerHtml,
-        pdfBase64,
         pdfFilename: `Invoice-${order.orderNumber}.pdf`,
         orderId: order._id,
       }).catch((err) => {

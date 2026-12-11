@@ -409,3 +409,17 @@ input, input:focus, input:focus-visible, textarea, textarea:focus, textarea:focu
 }
 
 
+
+/* Checkout: shake fields that are missing when the customer taps Pay */
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  15%, 55% { transform: translateX(-6px); }
+  35%, 75% { transform: translateX(6px); }
+  90% { transform: translateX(-2px); }
+}
+.field-shake {
+  animation: field-shake 0.45s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .field-shake { animation: none; }
+}

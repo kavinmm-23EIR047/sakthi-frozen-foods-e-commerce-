@@ -48,6 +48,8 @@ function numberToWords(num) {
 
 function getLogoPath() {
   const possiblePaths = [
+    // Same logo, resized for print (~25 KB instead of ~750 KB) so invoice PDFs stay light.
+    path.join(__dirname, '../assets/invoice-logo.png'),
     path.join(__dirname, '../../public/logo.png'),
     path.join(__dirname, '../../logo.png'),
     path.join(process.cwd(), 'public/logo.png'),
@@ -60,8 +62,29 @@ function getLogoPath() {
   return null;
 }
 
+const money = (value) => `INR ${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const formatDateTime = (value, withTime = false) => {
+  const date = new Date(value || Date.now());
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit', hour12: true } : {}),
+    timeZone: 'Asia/Kolkata',
+  });
+};
+
+const DELIVERY_MODE_LABEL = {
+  BIKE: 'Local bike delivery (Coimbatore)',
+  BUS: 'Bus parcel service',
+  TRAVELS: 'Travels parcel service',
+};
+
 /**
- * Generate official, full-page, executive commercial Tax Invoice PDF buffer for an order.
+ * Generate a clean, full-page A4 Tax Invoice PDF buffer for an order.
+ * Long item lists flow onto extra pages; the footer always sits at the bottom of the last page.
  * @param {Object} order - Order document
  * @returns {Promise<Buffer>}
  */
@@ -69,12 +92,13 @@ function generateInvoicePdf(order) {
   return new Promise((resolve, reject) => {
     try {
       const doc = new PDFDocument({
-        margin: 28,
+        margin: 36,
         size: 'A4',
+        bufferPages: true,
         info: {
           Title: `Tax Invoice - ${order.orderNumber}`,
           Author: 'Sakthi Frozen Foods',
-          Subject: `Commercial Tax Invoice for Order #${order.orderNumber}`,
+          Subject: `Tax Invoice for Order #${order.orderNumber}`,
         },
       });
 
@@ -83,281 +107,302 @@ function generateInvoicePdf(order) {
       doc.on('end', () => resolve(Buffer.concat(buffers)));
       doc.on('error', (err) => reject(err));
 
-      // ─── Design Tokens & Color Palette ──────────────────────────────────────
-      const C_PRIMARY = '#50563D';       // Deep Olive Primary
-      const C_ACCENT = '#656B4F';        // Brand Olive Green
-      const C_DARK = '#1E201D';          // Crisp Dark Neutral
-      const C_MUTED = '#555E51';         // Secondary Label Gray
-      const C_LIGHT_BG = '#F4F7F0';      // Soft Light Olive Background
-      const C_BORDER = '#D4DBC9';        // Clean Box Border
-      const C_BORDER_STRONG = '#656B4F'; // Olive Accent Border
+      // ─── Design tokens ──────────────────────────────────────────────────────
+      const C_PRIMARY = '#50563D';
+      const C_ACCENT = '#656B4F';
+      const C_DARK = '#1E201D';
+      const C_MUTED = '#5B6356';
+      const C_SOFT = '#8A9285';
+      const C_LIGHT_BG = '#F4F7F0';
+      const C_BORDER = '#D4DBC9';
       const C_WHITE = '#FFFFFF';
+      const C_GREEN = '#15803D';
+      const C_RED = '#B91C1C';
+      const C_ORANGE = '#B4541B';
 
-      const pageWidth = doc.page.width;   // 595.28 pt
-      const pageHeight = doc.page.height; // 841.89 pt
-      const margin = 28;
-      const contentWidth = pageWidth - (margin * 2); // 539.28 pt
-
-      // ─── 1. TOP HEADER SECTION (Logo + Brand + Tax Invoice Meta) ────────────
-      const headerH = 104;
-      doc.roundedRect(margin, margin, contentWidth, headerH, 6).fillAndStroke(C_WHITE, C_BORDER);
-      doc.rect(margin, margin, 5, headerH).fill(C_ACCENT);
-
-      const logoPath = getLogoPath();
-      let textStartX = margin + 16;
-      if (logoPath) {
-        try {
-          doc.image(logoPath, margin + 14, margin + 16, { fit: [68, 68], align: 'center', valign: 'center' });
-          textStartX = margin + 92;
-        } catch (e) {
-          // fallback gracefully
-        }
-      }
-
-      // Tax Invoice Meta Block (Right Column)
-      const metaBoxW = 185;
-      const metaBoxX = pageWidth - margin - metaBoxW - 12;
-
-      // Available width for Left Column (strictly bounded to prevent any overlap with right column)
-      const leftColW = metaBoxX - textStartX - 15;
-
-      // Company Info (Left Column)
-      doc.fillColor(C_PRIMARY).fontSize(14).font('Helvetica-Bold')
-        .text(COMPANY_NAME, textStartX, margin + 10, { width: leftColW, ellipsis: true });
-
-      doc.fillColor(C_ACCENT).fontSize(8).font('Helvetica-Bold')
-        .text(COMPANY_TAGLINE, textStartX, margin + 27, { width: leftColW, ellipsis: true });
-
-      doc.fillColor(C_MUTED).fontSize(7).font('Helvetica')
-        .text(COMPANY_ADDRESS, textStartX, margin + 39, { width: leftColW, height: 26, ellipsis: true, lineGap: 1 });
-
-      doc.fillColor(C_MUTED).fontSize(7).font('Helvetica')
-        .text(`Phone: ${COMPANY_PHONE}  |  Email: ${COMPANY_EMAIL}`, textStartX, margin + 67, { width: leftColW, ellipsis: true });
-
-      doc.fillColor(C_PRIMARY).fontSize(7).font('Helvetica-Bold')
-        .text(`FSSAI Lic. No: ${FSSAI_LIC_NO}  |  State: Tamil Nadu (33)`, textStartX, margin + 78, { width: leftColW, ellipsis: true });
-
-      doc.fillColor(C_ACCENT).fontSize(7).font('Helvetica-Bold')
-        .text(`Website: ${WEBSITE_URL}`, textStartX, margin + 89, { width: leftColW, ellipsis: true });
-
-      // Tax Invoice Meta Block (Right Column)
-      doc.fillColor(C_PRIMARY).fontSize(15).font('Helvetica-Bold')
-        .text('TAX INVOICE', metaBoxX, margin + 10, { width: metaBoxW, align: 'right' });
-
-      doc.fillColor(C_DARK).fontSize(8.5).font('Helvetica-Bold')
-        .text(`Invoice No: ${order.orderNumber}`, metaBoxX, margin + 28, { width: metaBoxW, align: 'right' });
-
-      const formattedDate = new Date(order.createdAt || Date.now()).toLocaleDateString('en-IN', {
-        day: '2-digit', month: 'short', year: 'numeric',
-      });
-      doc.fillColor(C_MUTED).fontSize(7.5).font('Helvetica')
-        .text(`Invoice Date: ${formattedDate}`, metaBoxX, margin + 41, { width: metaBoxW, align: 'right' });
+      const pageWidth = doc.page.width; // 595.28
+      const pageHeight = doc.page.height; // 841.89
+      const M = 36;
+      const W = pageWidth - M * 2;
+      const FOOTER_H = 118;
+      const bottomLimit = pageHeight - M - FOOTER_H - 6;
 
       const isPaid = order.paymentStatus === 'Paid';
-      const payStatusText = isPaid ? 'PAID (Online Gateway)' : 'PAYMENT PENDING (Online)';
+      const isRefunded = order.paymentStatus === 'Refunded';
+      const items = order.items || [];
+      const itemsSubtotal = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0);
+      const subtotal = order.subtotal ?? itemsSubtotal;
+      const discount = Number(order.discountAmount) || 0;
+      const deliveryFee = Number(order.deliveryFee) || 0;
+      const convFee = Number(order.convenienceFee) || 0;
+      const totalQty = items.reduce((sum, item) => sum + Number(item.quantity || 1), 0);
 
-      doc.fillColor(isPaid ? '#15803D' : '#DC2626')
-        .fontSize(8).font('Helvetica-Bold')
-        .text(`Status: ${payStatusText}`, metaBoxX, margin + 55, { width: metaBoxW, align: 'right' });
-
-      doc.fillColor(C_MUTED).fontSize(7.5).font('Helvetica')
-        .text(`Payment Mode: ${order.paymentMethod || 'Online'}`, metaBoxX, margin + 68, { width: metaBoxW, align: 'right' });
-
-      doc.fillColor(C_PRIMARY).fontSize(7).font('Helvetica-Bold')
-        .text(`Delivery: -18°C Cold Chain Express`, metaBoxX, margin + 81, { width: metaBoxW, align: 'right' });
-
-      let currentY = margin + headerH + 10;
-
-      // ─── 2. BILLED TO & SHIPPED TO ADDRESS CARDS ─────────────────────────────
-      const cardW = (contentWidth - 10) / 2;
-      const cardH = 88;
-
-      // Billed To Card
-      doc.roundedRect(margin, currentY, cardW, cardH, 5).fillAndStroke(C_WHITE, C_BORDER);
-      doc.roundedRect(margin, currentY, cardW, 18, 4).fill(C_LIGHT_BG);
-      doc.rect(margin, currentY + 12, cardW, 6).fill(C_LIGHT_BG); // square bottom of top header
-      doc.rect(margin, currentY + 18, cardW, 0.5).fill(C_BORDER);
-
-      doc.fillColor(C_ACCENT).fontSize(8).font('Helvetica-Bold')
-        .text('BILLED TO (BUYER DETAILS)', margin + 10, currentY + 5);
-
-      doc.fillColor(C_DARK).fontSize(9).font('Helvetica-Bold')
-        .text(order.customerName || 'Customer', margin + 10, currentY + 24);
-
-      doc.fillColor(C_MUTED).fontSize(8).font('Helvetica')
-        .text(`Email: ${order.customerEmail || 'N/A'}`, margin + 10, currentY + 37, { width: cardW - 20, ellipsis: true })
-        .text(`Phone: +91 ${order.customerPhone || 'N/A'}`, margin + 10, currentY + 49)
-        .text(`Address: ${order.shippingAddress || 'Customer Address'}`, margin + 10, currentY + 61, { width: cardW - 20, height: 22, ellipsis: true });
-
-      // Shipped To Card
-      const shipX = margin + cardW + 10;
-      doc.roundedRect(shipX, currentY, cardW, cardH, 5).fillAndStroke(C_WHITE, C_BORDER);
-      doc.roundedRect(shipX, currentY, cardW, 18, 4).fill(C_LIGHT_BG);
-      doc.rect(shipX, currentY + 12, cardW, 6).fill(C_LIGHT_BG);
-      doc.rect(shipX, currentY + 18, cardW, 0.5).fill(C_BORDER);
-
-      doc.fillColor(C_ACCENT).fontSize(8).font('Helvetica-Bold')
-        .text('SHIPPED TO (DELIVERY ADDRESS)', shipX + 10, currentY + 5);
-
-      doc.fillColor(C_DARK).fontSize(9).font('Helvetica-Bold')
-        .text(order.customerName || 'Customer', shipX + 10, currentY + 24);
-
-      const shipLocation = [order.city, order.district, order.state, order.pincode].filter(Boolean).join(', ');
-      doc.fillColor(C_MUTED).fontSize(8).font('Helvetica')
-        .text(`Address: ${order.shippingAddress || ''}`, shipX + 10, currentY + 37, { width: cardW - 20, height: 20, ellipsis: true })
-        .text(order.landmark ? `Landmark: ${order.landmark}` : (shipLocation ? `Destination: ${shipLocation}` : `City: Coimbatore`), shipX + 10, currentY + 58, { width: cardW - 20, ellipsis: true })
-        .text(`Contact: +91 ${order.customerPhone || 'N/A'}`, shipX + 10, currentY + 70);
-
-      currentY += cardH + 12;
-
-      // ─── 3. ITEMIZED PRODUCTS TABLE ──────────────────────────────────────────
-      const col = {
-        num: { x: margin, w: 26 },
-        desc: { x: margin + 26, w: 216 },
-        pack: { x: margin + 242, w: 68 },
-        qty: { x: margin + 310, w: 38 },
-        rate: { x: margin + 348, w: 90 },
-        amount: { x: margin + 438, w: contentWidth - 438 },
+      const sectionTitle = (title, x, y, width) => {
+        doc.fillColor(C_ACCENT).fontSize(7.5).font('Helvetica-Bold').text(title.toUpperCase(), x, y, { width, characterSpacing: 0.6 });
+        doc.rect(x, y + 12, width, 0.75).fill(C_BORDER);
+        return y + 19;
       };
 
-      const tableHeaderH = 22;
-      doc.roundedRect(margin, currentY, contentWidth, tableHeaderH, 4).fill(C_ACCENT);
-      doc.rect(margin, currentY + 14, contentWidth, 8).fill(C_ACCENT);
+      const labelValue = (label, value, x, y, width, opts = {}) => {
+        const LW = 58;
+        doc.fillColor(C_SOFT).fontSize(7.5).font('Helvetica').text(label, x, y, { width: LW });
+        doc.fillColor(opts.color || C_DARK).fontSize(8).font(opts.bold ? 'Helvetica-Bold' : 'Helvetica');
+        const h = doc.heightOfString(value, { width: width - LW });
+        doc.text(value, x + LW, y, { width: width - LW });
+        return y + Math.max(12, h + 3);
+      };
 
-      doc.fillColor(C_WHITE).fontSize(8).font('Helvetica-Bold')
-        .text('#', col.num.x, currentY + 7, { width: col.num.w, align: 'center' })
-        .text('ITEM DESCRIPTION', col.desc.x + 8, currentY + 7, { width: col.desc.w - 8 })
-        .text('PACK SIZE', col.pack.x, currentY + 7, { width: col.pack.w, align: 'center' })
-        .text('QTY', col.qty.x, currentY + 7, { width: col.qty.w, align: 'center' })
-        .text('UNIT PRICE (INR)', col.rate.x, currentY + 7, { width: col.rate.w - 8, align: 'right' })
-        .text('AMOUNT (INR)', col.amount.x, currentY + 7, { width: col.amount.w - 10, align: 'right' });
-
-      currentY += tableHeaderH;
-
-      // Table Rows
-      const items = order.items || [];
-      const rowH = 28;
-      items.forEach((item, index) => {
-        const isEven = index % 2 === 1;
-        if (isEven) {
-          doc.rect(margin, currentY, contentWidth, rowH).fill(C_LIGHT_BG);
+      // ─── 1. HEADER: brand (left) + invoice meta (right) ─────────────────────
+      const drawHeader = () => {
+        let y = M;
+        const logoPath = getLogoPath();
+        let textX = M;
+        if (logoPath) {
+          try {
+            doc.image(logoPath, M, y, { fit: [70, 70], align: 'center', valign: 'center' });
+            textX = M + 82;
+          } catch (e) {
+            // continue without logo
+          }
         }
-        doc.rect(margin, currentY, contentWidth, rowH).stroke(C_BORDER);
+        const metaW = 190;
+        const metaX = pageWidth - M - metaW;
+        const brandW = metaX - textX - 16;
 
-        doc.fillColor(C_PRIMARY).fontSize(8.5).font('Helvetica-Bold')
-          .text(`${index + 1}`, col.num.x, currentY + 9, { width: col.num.w, align: 'center' });
+        doc.fillColor(C_PRIMARY).fontSize(17).font('Helvetica-Bold').text(COMPANY_NAME, textX, y, { width: brandW });
+        doc.fillColor(C_ACCENT).fontSize(8.5).font('Helvetica-Bold').text(COMPANY_TAGLINE, textX, y + 21, { width: brandW });
+        doc.fillColor(C_MUTED).fontSize(7.5).font('Helvetica').text(COMPANY_ADDRESS, textX, y + 35, { width: brandW, lineGap: 1.5 });
+        let by = doc.y + 3;
+        doc.fillColor(C_MUTED).fontSize(7.5).font('Helvetica').text(`Phone: ${COMPANY_PHONE}   |   Email: ${COMPANY_EMAIL}`, textX, by, { width: brandW });
+        by = doc.y + 2;
+        doc.fillColor(C_PRIMARY).fontSize(7.5).font('Helvetica-Bold').text(`FSSAI Lic. No: ${FSSAI_LIC_NO}   |   State: Tamil Nadu (33)`, textX, by, { width: brandW });
+        by = doc.y + 2;
+        doc.fillColor(C_ACCENT).fontSize(7.5).font('Helvetica-Bold').text(`Website: ${WEBSITE_URL}`, textX, by, { width: brandW });
+        const brandBottom = doc.y;
 
-        doc.fillColor(C_DARK).fontSize(8.5).font('Helvetica-Bold')
-          .text(item.name || 'Plant-Based Food Product', col.desc.x + 8, currentY + 5, { width: col.desc.w - 12, ellipsis: true });
-        
-        doc.fillColor(C_MUTED).fontSize(7).font('Helvetica')
-          .text('100% Pure Vegetarian / Frozen Meat Alternative', col.desc.x + 8, currentY + 16, { width: col.desc.w - 12, ellipsis: true });
+        // Meta block
+        doc.fillColor(C_PRIMARY).fontSize(20).font('Helvetica-Bold').text('TAX INVOICE', metaX, y - 2, { width: metaW, align: 'right' });
+        const pill = isRefunded ? 'REFUNDED' : isPaid ? 'PAID' : 'PAYMENT PENDING';
+        const pillColor = isRefunded ? C_ORANGE : isPaid ? C_GREEN : C_RED;
+        doc.fontSize(7.5).font('Helvetica-Bold');
+        const pillW = doc.widthOfString(pill) + 16;
+        doc.roundedRect(pageWidth - M - pillW, y + 24, pillW, 15, 7.5).fill(pillColor);
+        doc.fillColor(C_WHITE).text(pill, pageWidth - M - pillW, y + 28, { width: pillW, align: 'center' });
 
-        doc.fillColor(C_MUTED).fontSize(8).font('Helvetica-Bold')
-          .text(item.weight || '1 KG', col.pack.x, currentY + 9, { width: col.pack.w, align: 'center' });
+        const meta = [
+          ['Invoice No', order.orderNumber || '-'],
+          ['Invoice Date', formatDateTime(order.paymentVerifiedAt || order.createdAt)],
+          ['Order Placed', formatDateTime(order.createdAt, true)],
+          ['Payment Mode', order.paymentMethod || 'Razorpay (Online)'],
+        ];
+        let my = y + 46;
+        meta.forEach(([label, value]) => {
+          doc.fillColor(C_SOFT).fontSize(7.5).font('Helvetica').text(label, metaX, my, { width: 70 });
+          doc.fillColor(C_DARK).fontSize(8).font('Helvetica-Bold').text(value, metaX + 70, my, { width: metaW - 70, align: 'right' });
+          my += 12;
+        });
 
-        doc.fillColor(C_PRIMARY).fontSize(8.5).font('Helvetica-Bold')
-          .text(`${item.quantity || 1}`, col.qty.x, currentY + 9, { width: col.qty.w, align: 'center' });
+        const headerBottom = Math.max(brandBottom, my, y + 72) + 10;
+        doc.rect(M, headerBottom, W, 2).fill(C_ACCENT);
+        return headerBottom + 14;
+      };
 
+      const drawContinuationHeader = () => {
+        doc.fillColor(C_PRIMARY).fontSize(11).font('Helvetica-Bold').text(COMPANY_NAME, M, M);
+        doc.fillColor(C_MUTED).fontSize(8).font('Helvetica').text(`Tax Invoice ${order.orderNumber} (continued)`, M, M + 2, { width: W, align: 'right' });
+        doc.rect(M, M + 18, W, 1).fill(C_ACCENT);
+        return M + 30;
+      };
+
+      let y = drawHeader();
+
+      // ─── 2. PARTY & DELIVERY DETAILS (three columns) ────────────────────────
+      const colGap = 14;
+      const colW = (W - colGap * 2) / 3;
+      const cols = [M, M + colW + colGap, M + (colW + colGap) * 2];
+      const location = [order.city, order.district, order.state].filter(Boolean).join(', ');
+
+      let c1 = sectionTitle('Billed To', cols[0], y, colW);
+      doc.fillColor(C_DARK).fontSize(9.5).font('Helvetica-Bold').text(order.customerName || 'Customer', cols[0], c1, { width: colW });
+      doc.fillColor(C_MUTED).fontSize(8).font('Helvetica')
+        .text(`+91 ${order.customerPhone || '-'}`, cols[0], doc.y + 3, { width: colW })
+        .text(order.customerEmail || '-', cols[0], doc.y + 2, { width: colW });
+      c1 = doc.y;
+
+      let c2 = sectionTitle('Shipped To', cols[1], y, colW);
+      const shipAddress = String(order.shippingAddress || '').replace(/\s*\[[^\]]*pin:[^\]]*\]\s*$/i, '');
+      doc.fillColor(C_DARK).fontSize(9.5).font('Helvetica-Bold').text(order.customerName || 'Customer', cols[1], c2, { width: colW });
+      doc.fillColor(C_MUTED).fontSize(8).font('Helvetica').text(shipAddress || '-', cols[1], doc.y + 3, { width: colW, lineGap: 1 });
+      if (order.landmark && !shipAddress.includes(order.landmark)) {
+        doc.text(`Landmark: ${order.landmark}`, cols[1], doc.y + 2, { width: colW });
+      }
+      if (order.pincode && !shipAddress.includes(order.pincode)) {
+        doc.text(`PIN: ${order.pincode}`, cols[1], doc.y + 2, { width: colW });
+      }
+      c2 = doc.y;
+
+      let c3 = sectionTitle('Delivery & Payment', cols[2], y, colW);
+      c3 = labelValue('Delivery', DELIVERY_MODE_LABEL[order.deliveryMode] || 'Cold-chain delivery', cols[2], c3, colW);
+      if (location) c3 = labelValue('Destination', location, cols[2], c3, colW);
+      if (Number(order.distanceKm) > 0) c3 = labelValue('Distance', `${Number(order.distanceKm).toFixed(1)} km from store`, cols[2], c3, colW);
+      c3 = labelValue('Packaging', '-18°C cold chain', cols[2], c3, colW);
+      c3 = labelValue('Payment', isRefunded ? 'Refunded' : isPaid ? 'Received' : 'Pending', cols[2], c3, colW, { bold: true, color: isRefunded ? C_ORANGE : isPaid ? C_GREEN : C_RED });
+      if (order.razorpayPaymentId) c3 = labelValue('Txn ID', order.razorpayPaymentId, cols[2], c3, colW);
+
+      y = Math.max(c1, c2, c3) + 14;
+
+      // ─── 3. ITEMS TABLE ─────────────────────────────────────────────────────
+      const col = {
+        num: { x: M, w: 26 },
+        desc: { x: M + 26, w: 225 },
+        pack: { x: M + 251, w: 70 },
+        qty: { x: M + 321, w: 40 },
+        rate: { x: M + 361, w: 85 },
+        amount: { x: M + 446, w: W - 446 },
+      };
+
+      const drawTableHeader = () => {
+        doc.rect(M, y, W, 24).fill(C_ACCENT);
+        doc.fillColor(C_WHITE).fontSize(7.5).font('Helvetica-Bold')
+          .text('#', col.num.x, y + 8, { width: col.num.w, align: 'center' })
+          .text('ITEM DESCRIPTION', col.desc.x + 6, y + 8, { width: col.desc.w - 6 })
+          .text('PACK SIZE', col.pack.x, y + 8, { width: col.pack.w, align: 'center' })
+          .text('QTY', col.qty.x, y + 8, { width: col.qty.w, align: 'center' })
+          .text('UNIT PRICE', col.rate.x, y + 8, { width: col.rate.w - 8, align: 'right' })
+          .text('AMOUNT', col.amount.x, y + 8, { width: col.amount.w - 8, align: 'right' });
+        y += 24;
+      };
+
+      drawTableHeader();
+      items.forEach((item, index) => {
+        const name = item.name || 'Plant-Based Food Product';
+        doc.fontSize(9).font('Helvetica-Bold');
+        const nameH = doc.heightOfString(name, { width: col.desc.w - 12 });
+        const rowH = Math.max(24, nameH + 13);
+
+        if (y + rowH > bottomLimit) {
+          doc.addPage();
+          y = drawContinuationHeader();
+          drawTableHeader();
+        }
+
+        if (index % 2 === 1) doc.rect(M, y, W, rowH).fill(C_LIGHT_BG);
+        doc.rect(M, y + rowH - 0.75, W, 0.75).fill(C_BORDER);
+
+        const mid = y + rowH / 2 - 4;
+        const qty = Number(item.quantity || 1);
         const price = Number(item.price || 0);
-        const itemTotal = price * (item.quantity || 1);
 
-        doc.fillColor(C_DARK).fontSize(8.5).font('Helvetica')
-          .text(price.toFixed(2), col.rate.x, currentY + 9, { width: col.rate.w - 8, align: 'right' });
-
-        doc.fillColor(C_PRIMARY).fontSize(8.5).font('Helvetica-Bold')
-          .text(itemTotal.toFixed(2), col.amount.x, currentY + 9, { width: col.amount.w - 10, align: 'right' });
-
-        currentY += rowH;
+        doc.fillColor(C_SOFT).fontSize(8.5).font('Helvetica-Bold').text(String(index + 1), col.num.x, mid, { width: col.num.w, align: 'center' });
+        doc.fillColor(C_DARK).fontSize(9).font('Helvetica-Bold').text(name, col.desc.x + 6, y + (rowH - nameH) / 2 + 0.5, { width: col.desc.w - 12 });
+        doc.fillColor(C_MUTED).fontSize(8.5).font('Helvetica-Bold').text(item.weight || '-', col.pack.x, mid, { width: col.pack.w, align: 'center' });
+        doc.fillColor(C_DARK).fontSize(8.5).font('Helvetica-Bold').text(String(qty), col.qty.x, mid, { width: col.qty.w, align: 'center' });
+        doc.fillColor(C_DARK).fontSize(8.5).font('Helvetica').text(money(price), col.rate.x, mid, { width: col.rate.w - 8, align: 'right' });
+        doc.fillColor(C_PRIMARY).fontSize(8.5).font('Helvetica-Bold').text(money(price * qty), col.amount.x, mid, { width: col.amount.w - 8, align: 'right' });
+        y += rowH;
       });
 
-      currentY += 12;
-
-      // ─── 4. FINANCIAL SUMMARY & INSTRUCTIONS SECTION ─────────────────────────
-      const summaryW = 215;
-      const summaryX = pageWidth - margin - summaryW;
-      const subtotal = order.subtotal ?? (order.totalAmount - (order.deliveryFee || 0) - (order.convenienceFee || 0));
-      const deliveryFee = order.deliveryFee || 0;
-      const convFee = order.convenienceFee || 0;
-
-      // Left Column (Words + Storage Instructions + Declarations)
-      const leftW = contentWidth - summaryW - 12;
-      
-      // Amount in words box
-      doc.roundedRect(margin, currentY, leftW, 36, 4).fillAndStroke(C_WHITE, C_BORDER);
-      doc.fillColor(C_ACCENT).fontSize(7.5).font('Helvetica-Bold').text('AMOUNT IN WORDS:', margin + 8, currentY + 6);
-      doc.fillColor(C_PRIMARY).fontSize(8.5).font('Helvetica-BoldOblique')
-        .text(`Indian Rupees ${numberToWords(order.totalAmount)} Only`, margin + 8, currentY + 18, { width: leftW - 16 });
-
-      // Cold storage directions box
-      doc.roundedRect(margin, currentY + 42, leftW, 46, 4).fillAndStroke(C_LIGHT_BG, C_BORDER);
-      doc.fillColor(C_ACCENT).fontSize(8).font('Helvetica-Bold')
-        .text('Cold Storage & Quality Assurance Guidelines:', margin + 8, currentY + 48);
+      doc.fillColor(C_SOFT).fontSize(7.5).font('Helvetica')
+        .text('All products are 100% vegetarian frozen plant-based foods.', M, y + 6, { width: W / 2 });
       doc.fillColor(C_MUTED).fontSize(7.5).font('Helvetica')
-        .text('Store immediately at -18 deg C or colder upon arrival. Keep tightly sealed in food-grade packaging until preparation. Do not refreeze once thawed.', margin + 8, currentY + 60, { width: leftW - 16, lineGap: 1.5 });
+        .text(`${items.length} product${items.length === 1 ? '' : 's'}  |  ${totalQty} unit${totalQty === 1 ? '' : 's'}`, M, y + 6, { width: W, align: 'right' });
+      y += 30;
 
-      // Terms & Declaration box
-      doc.roundedRect(margin, currentY + 94, leftW, 36, 4).fillAndStroke(C_WHITE, C_BORDER);
-      doc.fillColor(C_DARK).fontSize(7).font('Helvetica-Bold')
-        .text('Declaration & Certification:', margin + 8, currentY + 100);
-      doc.fillColor(C_MUTED).fontSize(6.8).font('Helvetica')
-        .text('This invoice confirms delivery of 100% vegetarian plant-based mock meats. All taxes and cold-chain charges are included as specified. Computer generated official bill.', margin + 8, currentY + 110, { width: leftW - 16 });
+      // ─── 4. AMOUNT IN WORDS + GUIDELINES (left) & TOTALS (right) ────────────────────────────────────────
+      const summaryRows = [['Items subtotal', money(subtotal)]];
+      if (discount > 0) summaryRows.push([`Coupon discount${order.couponCode ? ` (${order.couponCode})` : ''}`, `- ${money(discount)}`, C_ORANGE]);
+      summaryRows.push(['Cold-chain delivery', deliveryFee === 0 ? 'FREE' : money(deliveryFee), deliveryFee === 0 ? C_GREEN : null]);
+      if (convFee > 0) summaryRows.push(['Convenience fee (2.5%)', money(convFee)]);
+      summaryRows.push(['GST (food products)', 'Inclusive in MRP', C_SOFT]);
 
-      // Right Column: Summary Card
-      const sumCardH = 130;
-      doc.roundedRect(summaryX, currentY, summaryW, sumCardH, 5).fillAndStroke(C_WHITE, C_BORDER);
+      const summaryW = 230;
+      const summaryX = pageWidth - M - summaryW;
+      const summaryH = summaryRows.length * 16 + 16 + 38 + (isPaid ? 16 : 0);
+      const leftW = W - summaryW - 16;
 
-      let sumY = currentY + 10;
-      doc.fillColor(C_MUTED).fontSize(8).font('Helvetica').text('Subtotal (Items):', summaryX + 10, sumY);
-      doc.fillColor(C_DARK).fontSize(8.5).font('Helvetica-Bold').text(`INR ${Number(subtotal).toFixed(2)}`, summaryX + 90, sumY, { width: summaryW - 100, align: 'right' });
+      const guideLines = [
+        'Store immediately at -18°C or colder as soon as the parcel arrives.',
+        'Keep the product sealed in its food-grade packaging until you are ready to cook.',
+        'Thaw only the quantity you need; do not refreeze once thawed.',
+        'Cook thoroughly and follow the preparation directions on each pack.',
+      ];
+      const wordsText = `Indian Rupees ${numberToWords(Number(order.totalAmount) || 0)} Only`;
+      doc.fontSize(9.5).font('Helvetica-BoldOblique');
+      const wordsH = doc.heightOfString(wordsText, { width: leftW, lineGap: 1.5 });
+      doc.fontSize(7.6).font('Helvetica');
+      const guideH = guideLines.reduce((h, line) => h + doc.heightOfString(line, { width: leftW - 34 }) + 3, 0) + 34;
+      const leftH = 19 + wordsH + 10 + guideH;
+      const blockH = Math.max(summaryH, leftH);
 
-      sumY += 18;
-      doc.fillColor(C_MUTED).fontSize(8).font('Helvetica').text('Cold Chain Delivery:', summaryX + 10, sumY);
-      doc.fillColor(deliveryFee === 0 ? '#15803D' : C_DARK).fontSize(8.5).font('Helvetica-Bold')
-        .text(deliveryFee === 0 ? 'FREE' : `INR ${Number(deliveryFee).toFixed(2)}`, summaryX + 90, sumY, { width: summaryW - 100, align: 'right' });
-
-      if (convFee > 0) {
-        sumY += 18;
-        doc.fillColor(C_MUTED).fontSize(8).font('Helvetica').text('Convenience Fee (2.5%):', summaryX + 10, sumY);
-        doc.fillColor(C_DARK).fontSize(8.5).font('Helvetica-Bold').text(`INR ${Number(convFee).toFixed(2)}`, summaryX + 90, sumY, { width: summaryW - 100, align: 'right' });
+      if (y + blockH > bottomLimit) {
+        doc.addPage();
+        y = drawContinuationHeader();
       }
 
-      sumY += 18;
-      doc.fillColor(C_MUTED).fontSize(8).font('Helvetica').text('GST (Food Products):', summaryX + 10, sumY);
-      doc.fillColor(C_MUTED).fontSize(8).font('Helvetica').text('Inclusive in MRP', summaryX + 90, sumY, { width: summaryW - 100, align: 'right' });
+      // Totals card (right)
+      doc.roundedRect(summaryX, y, summaryW, summaryH, 6).lineWidth(0.75).fillAndStroke(C_WHITE, C_BORDER);
+      let sy = y + 10;
+      summaryRows.forEach(([label, value, color]) => {
+        doc.fillColor(C_MUTED).fontSize(8).font('Helvetica').text(label, summaryX + 12, sy, { width: 120 });
+        doc.fillColor(color || C_DARK).fontSize(8.5).font('Helvetica-Bold').text(value, summaryX + 110, sy, { width: summaryW - 122, align: 'right' });
+        sy += 16;
+      });
+      sy += 4;
+      doc.roundedRect(summaryX + 6, sy, summaryW - 12, 30, 5).fill(C_ACCENT);
+      doc.fillColor(C_WHITE).fontSize(9).font('Helvetica-Bold').text('TOTAL AMOUNT', summaryX + 16, sy + 11);
+      doc.fillColor(C_WHITE).fontSize(12.5).font('Helvetica-Bold').text(money(order.totalAmount), summaryX + 100, sy + 9, { width: summaryW - 116, align: 'right' });
+      if (isPaid) {
+        doc.fillColor(C_GREEN).fontSize(7.5).font('Helvetica-Bold')
+          .text(`Amount received on ${formatDateTime(order.paymentVerifiedAt || order.updatedAt || order.createdAt)}`, summaryX + 12, sy + 37, { width: summaryW - 24, align: 'right' });
+      }
 
-      // Grand Total Highlight Banner
-      const totalBarY = currentY + sumCardH - 36;
-      doc.roundedRect(summaryX, totalBarY, summaryW, 36, 4).fill(C_ACCENT);
-      doc.fillColor(C_WHITE).fontSize(9).font('Helvetica-Bold').text('TOTAL AMOUNT', summaryX + 10, totalBarY + 13);
-      doc.fillColor(C_WHITE).fontSize(12).font('Helvetica-Bold').text(`INR ${Number(order.totalAmount).toFixed(2)}`, summaryX + 85, totalBarY + 11, { width: summaryW - 95, align: 'right' });
+      // Left column
+      let ly = sectionTitle('Amount in words', M, y, leftW);
+      doc.fillColor(C_PRIMARY).fontSize(9.5).font('Helvetica-BoldOblique').text(wordsText, M, ly, { width: leftW, lineGap: 1.5 });
+      ly += wordsH + 10;
+      doc.roundedRect(M, ly, leftW, guideH, 6).fill(C_LIGHT_BG);
+      doc.fillColor(C_ACCENT).fontSize(7.8).font('Helvetica-Bold').text('COLD STORAGE & QUALITY GUIDELINES', M + 12, ly + 10, { width: leftW - 24 });
+      let gy = ly + 25;
+      guideLines.forEach((line) => {
+        doc.circle(M + 15, gy + 3.4, 1.5).fill(C_ACCENT);
+        doc.fillColor(C_MUTED).fontSize(7.6).font('Helvetica').text(line, M + 22, gy, { width: leftW - 34 });
+        gy = doc.y + 3;
+      });
 
-      // ─── 5. SIGNATORY & VERIFICATION BLOCK ────────────────────────────────────
-      const signY = pageHeight - margin - 78;
-      doc.rect(margin, signY, contentWidth, 0.5).fill(C_BORDER);
+      // ─── 6. FOOTER (bottom of the last page) ────────────────────────────────
+      const fy = pageHeight - M - FOOTER_H;
+      const declaration = 'Declaration: We declare that this invoice shows the actual price of the 100% vegetarian plant-based mock meat products described and that all particulars are true and correct. Taxes and cold-chain charges are included as specified. This is a computer-generated invoice.';
+      doc.roundedRect(M, fy, W, 30, 5).lineWidth(0.75).stroke(C_BORDER);
+      doc.fillColor(C_MUTED).fontSize(7.1).font('Helvetica').text(declaration, M + 10, fy + 7, { width: W - 20, lineGap: 1 });
 
-      // Left side: Customer Care & Helpline
-      doc.fillColor(C_PRIMARY).fontSize(8).font('Helvetica-Bold')
-        .text(`Thank you for shopping with ${COMPANY_NAME}!`, margin, signY + 6);
-      doc.fillColor(C_MUTED).fontSize(7.2).font('Helvetica')
-        .text(`Need assistance? WhatsApp/Call: ${COMPANY_PHONE}  |  Email: ${COMPANY_EMAIL}`, margin, signY + 17)
-        .text(`Storefront: ${WEBSITE_URL}  |  Location: Koundampalayam, Coimbatore - 641030`, margin, signY + 27);
+      const ty = fy + 40;
+      doc.fillColor(C_PRIMARY).fontSize(10).font('Helvetica-Bold').text(`Thank you for shopping with ${COMPANY_NAME}!`, M, ty, { width: W * 0.6 });
+      doc.fillColor(C_MUTED).fontSize(7.8).font('Helvetica')
+        .text(`Need help with this order? WhatsApp / Call: ${COMPANY_PHONE}`, M, ty + 15, { width: W * 0.6 })
+        .text(`Email: ${COMPANY_EMAIL}   |   Storefront: ${WEBSITE_URL}`, M, ty + 26, { width: W * 0.6 })
+        .text('Location: Koundampalayam, Coimbatore - 641030', M, ty + 37, { width: W * 0.6 });
 
-      // Right side: Authorized Digital Signatory
-      const signBoxW = 160;
-      const signBoxX = pageWidth - margin - signBoxW;
-      doc.fillColor(C_PRIMARY).fontSize(7.5).font('Helvetica-Bold')
-        .text(`For ${COMPANY_NAME}`, signBoxX, signY + 6, { width: signBoxW, align: 'right' });
-      doc.fillColor(C_ACCENT).fontSize(7).font('Helvetica-Bold')
-        .text('[ Authorized Digital Signatory ]', signBoxX, signY + 19, { width: signBoxW, align: 'right' });
-      doc.fillColor(C_MUTED).fontSize(6.5).font('Helvetica')
-        .text('Computer Generated Tax Invoice', signBoxX, signY + 29, { width: signBoxW, align: 'right' });
+      const signW = 170;
+      const signX = pageWidth - M - signW;
+      doc.fillColor(C_PRIMARY).fontSize(8.5).font('Helvetica-Bold').text(`For ${COMPANY_NAME}`, signX, ty, { width: signW, align: 'right' });
+      doc.rect(signX + 40, ty + 29, signW - 40, 0.75).fill(C_SOFT);
+      doc.fillColor(C_ACCENT).fontSize(7.5).font('Helvetica-Bold').text('Authorized Signatory', signX, ty + 33, { width: signW, align: 'right' });
+      doc.fillColor(C_SOFT).fontSize(6.8).font('Helvetica').text('Computer generated - no signature required', signX, ty + 43, { width: signW, align: 'right' });
 
-      // ─── 6. BOTTOM SECURITY & IDENTIFIER STRIP ────────────────────────────────
-      const footerBarY = pageHeight - margin - 22;
-      doc.roundedRect(margin, footerBarY, contentWidth, 18, 3).fill(C_LIGHT_BG);
-      doc.fillColor(C_MUTED).fontSize(6.5).font('Helvetica')
-        .text(`Order Reference: ${order._id || order.id || order.orderNumber}  |  FSSAI Lic: ${FSSAI_LIC_NO}  |  Certified 100% Pure Vegetarian Plant-Based Product Range`, margin, footerBarY + 5.5, { align: 'center', width: contentWidth });
+      doc.roundedRect(M, pageHeight - M - 18, W, 18, 4).fill(C_LIGHT_BG);
+      doc.fillColor(C_MUTED).fontSize(6.8).font('Helvetica')
+        .text(`Order Ref: ${order._id || order.id || order.orderNumber}   |   FSSAI Lic: ${FSSAI_LIC_NO}   |   Certified 100% Pure Vegetarian Plant-Based Product Range`, M, pageHeight - M - 12.5, { width: W, align: 'center', lineBreak: false });
+
+      // Page numbers when the invoice runs to more than one page
+      const range = doc.bufferedPageRange();
+      if (range.count > 1) {
+        for (let i = range.start; i < range.start + range.count; i += 1) {
+          doc.switchToPage(i);
+          doc.page.margins.bottom = 0;
+          doc.fillColor(C_SOFT).fontSize(7).font('Helvetica')
+            .text(`Page ${i + 1} of ${range.count}`, M, pageHeight - 24, { width: W, align: 'right', lineBreak: false });
+        }
+      }
 
       doc.end();
     } catch (err) {

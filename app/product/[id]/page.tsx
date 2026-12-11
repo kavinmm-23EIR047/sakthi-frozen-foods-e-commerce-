@@ -37,6 +37,7 @@ import { isStrictlyVeganProduct } from '@/lib/veganProducts';
 import { ALL_RECIPES, getRecipeUrl } from '@/lib/recipesData';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import CouponBadge from '@/components/CouponBadge';
 import OptimizedImage from '@/components/OptimizedImage';
 import ResponsiveSlidePaginatedGrid from '@/components/ResponsiveSlidePaginatedGrid';
 
@@ -403,90 +404,52 @@ export default function ProductDetailPage() {
               </div>
             </div>
 
-            {/* Pack Size Selection Toggle Control */}
+            <CouponBadge productIds={[activePack?.productId, product.id]} price={dynamicPrice} variant="detail" />
+
+            {/* Pack Size Selection */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <label className="font-black text-[#1E201D] uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#656B4F]" />
-                  <span>Select Pack Size ({packOptions.length} available):</span>
-                </label>
-                <span className="font-black text-[#50563D] text-[11px] bg-[#E8EEE0] px-2.5 py-0.5 rounded-full border border-[#656B4F]/20">
-                  Active: {activePack?.label}
-                </span>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs font-black uppercase tracking-wider text-[#1E201D]">Pack size</span>
+                {packOptions.length > 1 && <span className="text-[11px] font-semibold text-[#61665D]">{packOptions.length} options</span>}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-[#E8EEE0] rounded-2xl border border-[#4F534C]/20 shadow-inner">
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Pack size">
                 {packOptions.map((opt, idx) => {
                   const isSelected = selectedPackIdx === idx;
+                  const optDiscount = opt.mrp > opt.price ? Math.round(((opt.mrp - opt.price) / opt.mrp) * 100) : 0;
                   return (
                     <button
                       key={opt.weight}
                       type="button"
+                      role="radio"
+                      aria-checked={isSelected}
                       onClick={() => setSelectedPackIdx(idx)}
-                      className={`p-3 rounded-xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer border relative ${
+                      className={`relative min-w-[120px] flex-1 rounded-xl border-2 px-3 py-2.5 text-left transition-all sm:max-w-[180px] sm:flex-none ${
                         isSelected
-                          ? 'bg-[#50563D] text-white border-[#50563D] shadow-sm scale-[1.01]'
-                          : 'bg-white hover:bg-[#F9FCF6] text-[#1E201D] border-stone-200/90 hover:border-[#656B4F]/50 shadow-2xs'
+                          ? 'border-[#50563D] bg-[#F1F5EC] shadow-sm'
+                          : 'border-[#D4DBC9] bg-white hover:border-[#656B4F]/60'
                       }`}
-                      aria-pressed={isSelected}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {/* Radio Switch Indicator */}
-                        <div
-                          className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
-                            isSelected
-                              ? 'border-white bg-[#86EFAC]'
-                              : 'border-stone-300 bg-stone-50'
-                          }`}
-                        >
-                          {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-[#1E201D]" />}
-                        </div>
-
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span
-                              className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded tracking-wider ${
-                                isSelected
-                                  ? 'bg-white/20 text-[#EAF0E5]'
-                                  : opt.packType === 'retail'
-                                  ? 'bg-amber-100 text-amber-900 border border-amber-200'
-                                  : 'bg-[#D6DFC9] text-[#2D3823] border border-[#656B4F]/20'
-                              }`}
-                            >
-                              {opt.badge}
-                            </span>
-                            <span className="font-extrabold text-xs sm:text-sm truncate">
-                              {opt.weight}
-                            </span>
-                          </div>
-                          <p
-                            className={`text-[10px] mt-0.5 ${
-                              isSelected ? 'text-white/80' : 'text-stone-500'
-                            }`}
-                          >
-                            {opt.packType === 'retail' ? 'Consumer Pack' : 'Wholesale Master Pack'}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <span
-                          className={`text-sm sm:text-base font-black ${
-                            isSelected ? 'text-[#86EFAC]' : 'text-[#50563D]'
-                          }`}
-                        >
-                          ₹{opt.price}
+                      {isSelected && (
+                        <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#50563D] text-white ring-2 ring-white">
+                          <Check className="h-3 w-3" />
                         </span>
-                        {opt.mrp > opt.price && (
-                          <p
-                            className={`text-[10px] line-through ${
-                              isSelected ? 'text-white/60' : 'text-stone-400'
-                            }`}
-                          >
-                            ₹{opt.mrp}
-                          </p>
-                        )}
-                      </div>
+                      )}
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-sm font-black text-[#1E201D]">{opt.weight}</span>
+                        <span
+                          className={`rounded px-1 py-0.5 text-[8px] font-black uppercase tracking-wider ${
+                            opt.packType === 'retail' ? 'bg-amber-100 text-amber-900' : 'bg-[#D6DFC9] text-[#2D3823]'
+                          }`}
+                        >
+                          {opt.badge}
+                        </span>
+                      </span>
+                      <span className="mt-1 flex items-baseline gap-1.5">
+                        <span className="text-base font-black text-[#50563D]">₹{opt.price}</span>
+                        {opt.mrp > opt.price && <span className="text-[11px] text-stone-400 line-through">₹{opt.mrp}</span>}
+                      </span>
+                      {optDiscount > 0 && <span className="text-[10px] font-bold text-[#656B4F]">{optDiscount}% off</span>}
                     </button>
                   );
                 })}
@@ -832,6 +795,7 @@ export default function ProductDetailPage() {
                         {rel.name}
                       </h4>
                       <p className="text-[10px] text-[#61665D] mt-0.5">{rel.weight || '1kg'}</p>
+                      <CouponBadge productIds={[rel.id]} price={rel.price} className="mt-1.5 w-fit max-w-full" />
                     </div>
 
                     <div className="mt-3 pt-2 border-t border-stone-100 flex items-center justify-between">

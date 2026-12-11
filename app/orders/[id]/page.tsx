@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanShippingAddress } from '@/lib/formatAddress';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -764,7 +765,7 @@ export default function OrderDetailPage() {
                     </p>
 
                     <p className="text-stone-600 leading-relaxed">
-                      {order.shippingAddress}
+                      {cleanShippingAddress(order.shippingAddress)}
                     </p>
 
                     {order.deliveryMode && (
@@ -794,6 +795,13 @@ export default function OrderDetailPage() {
                             (order.convenienceFee || 0))}
                       </span>
                     </div>
+
+                    {Boolean(order.discountAmount) && (
+                      <div className="flex justify-between text-[#B4541B]">
+                        <span>Coupon {order.couponCode ? `(${order.couponCode})` : 'discount'}:</span>
+                        <span className="font-bold">−₹{order.discountAmount}</span>
+                      </div>
+                    )}
 
                     <div className="flex justify-between text-stone-600">
                       <span>Cold-Chain Express Delivery:</span>

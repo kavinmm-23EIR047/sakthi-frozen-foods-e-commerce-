@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import CouponBadge from '@/components/CouponBadge';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useToast } from '@/context/ToastContext';
@@ -261,6 +262,7 @@ function ProductCard({
                   </span>
                 )}
               </div>
+              <CouponBadge productIds={[activeProductId, product.id]} price={currentPrice} className="mt-1.5 w-fit max-w-full" />
             </div>
 
             {packOptions.length > 1 ? (
@@ -463,6 +465,7 @@ function ProductCard({
               </span>
             )}
           </div>
+          <CouponBadge productIds={[activeProductId, product.id]} price={currentPrice} className="mt-1.5 w-fit max-w-full" />
         </div>
 
         {packOptions.length > 1 ? (

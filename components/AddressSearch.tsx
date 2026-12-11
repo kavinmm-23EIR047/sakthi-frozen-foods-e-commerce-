@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
-import { Loader2, MapPin, Search, Sparkles, Navigation, Check } from 'lucide-react';
+import { Loader2, MapPin, Search, Navigation, CheckCircle2, X, LocateFixed, AlertCircle } from 'lucide-react';
 import { calculateDistanceKm, SHOP_COORDINATES } from '@/lib/deliveryRates';
 import {
   searchCoimbatoreLocalities,
@@ -31,6 +31,9 @@ export interface LocationData {
 interface AddressSearchProps {
   onLocationSelect: (location: LocationData) => void;
   onLocationSearchChange: () => void;
+  /** Red highlight when checkout validation finds no delivery location yet */
+  errorMessage?: string;
+  shake?: boolean;
 }
 
 const POPULAR_QUICK_CHIPS = [
@@ -46,9 +49,17 @@ const POPULAR_QUICK_CHIPS = [
   'Kovaipudur',
 ];
 
+const PRECISION_NOTE: Record<LocationData['precision'], string> = {
+  area: 'Area pin · delivery charge calculated. Add your door no. & street below.',
+  'map-search': 'Map address · please check it matches your house.',
+  gps: 'Live GPS location',
+};
+
 export default function AddressSearch({
   onLocationSelect,
   onLocationSearchChange,
+  errorMessage,
+  shake = false,
 }: AddressSearchProps) {
   const [query, setQuery] = useState('');
   const [localResults, setLocalResults] = useState<CoimbatoreSearchResult[]>([]);
@@ -61,6 +72,7 @@ export default function AddressSearch({
   const [hasSelectedAddress, setHasSelectedAddress] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   // Instant Local Coimbatore Search (0 ms latency)
   useEffect(() => {
@@ -313,161 +325,211 @@ export default function AddressSearch({
   };
 
   const hasSuggestions = localResults.length > 0 || osmResults.length > 0;
+  const showNoResults = isFocused && !hasSelectedAddress && !loading && !hasSuggestions && query.trim().length >= 3;
+
+  const resetSearch = () => {
+    setHasSelectedAddress(false);
+    setSelectedPrecision(null);
+    setSelectedAccuracy(null);
+    setQuery('');
+    setLocationError('');
+    onLocationSearchChange();
+    setIsFocused(true);
+    setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const hasError = Boolean(errorMessage) && !hasSelectedAddress;
 
   return (
-    <div ref={wrapperRef} className="relative space-y-2">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <label
-          htmlFor="address-search"
-          className="block text-xs font-black text-[#1A1E16] flex items-center gap-1.5"
-        >
-          <Navigation className="w-3.5 h-3.5 text-[#656B4F]" />
-          <span>Search Any Coimbatore Area, Colony, Street or PIN Code</span>
-        </label>
-        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
-          Coimbatore only · within 25 km
+    <div
+      ref={wrapperRef}
+      className={`relative rounded-2xl border p-3 transition-colors sm:p-4 ${
+        hasError ? `border-red-500 bg-red-50/60${shake ? ' field-shake' : ''}` : 'border-[#656B4F]/20 bg-[#F9FBF7]'
+      }`}
+    >
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <label htmlFor="address-search" className="block text-sm font-black text-[#1A1E16]">
+            Find your delivery location
+          </label>
+          <p className="mt-0.5 text-xs font-medium text-[#5A6355]">Search your area, street or PIN code — or use GPS</p>
+        </div>
+        <span className="hidden shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 sm:inline-block">
+          Coimbatore · 25 km
         </span>
       </div>
 
-      <button
-        type="button"
-        onClick={handleUseLiveLocation}
-        disabled={isLocating}
-        className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#656B4F]/30 bg-[#EAF0E5] px-3 py-2 text-xs font-bold text-[#50563D] transition-colors hover:bg-[#DDE8D6] disabled:cursor-wait disabled:opacity-60 sm:w-auto"
-      >
-        {isLocating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />}
-        {isLocating ? 'Finding your location...' : 'Use my live location'}
-      </button>
-      {locationError && <p role="alert" className="text-xs font-semibold text-red-700">{locationError}</p>}
+      {hasSelectedAddress ? (
+        /* Selected location card */
+        <div className="flex items-start gap-3 rounded-xl border border-emerald-300 bg-white p-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+            <CheckCircle2 className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="line-clamp-2 text-sm font-bold leading-snug text-[#1A1E16]">{query}</p>
+            <p className="mt-0.5 text-xs font-medium text-emerald-800">
+              {selectedPrecision === 'gps' && selectedAccuracy !== null
+                ? `Live GPS location · accuracy ±${selectedAccuracy} m`
+                : selectedPrecision
+                  ? PRECISION_NOTE[selectedPrecision]
+                  : 'Location selected'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={resetSearch}
+            className="shrink-0 rounded-lg border border-[#656B4F]/25 px-3 py-1.5 text-xs font-black text-[#50563D] transition-colors hover:bg-[#EAF0E5]"
+          >
+            Change
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Search input + suggestions dropdown */}
+          <div className="relative">
+            <Search className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 ${hasError ? 'text-red-500' : 'text-[#656B4F]'}`} />
+            <input
+              ref={inputRef}
+              id="address-search"
+              type="text"
+              inputMode="search"
+              enterKeyHint="search"
+              value={query}
+              onFocus={() => setIsFocused(true)}
+              onChange={(event) => {
+                setHasSelectedAddress(false);
+                setSelectedPrecision(null);
+                setSelectedAccuracy(null);
+                setQuery(event.target.value);
+                onLocationSearchChange();
+                setIsFocused(true);
+              }}
+              placeholder="e.g. RS Puram, Gandhipuram, 641002"
+              autoComplete="off"
+              aria-invalid={hasError}
+              className={`w-full rounded-xl border bg-white py-3 pl-10 pr-10 text-base font-semibold text-[#1A1E16] outline-none placeholder:font-medium placeholder:text-[#8A9285] focus:ring-2 sm:text-sm ${
+                hasError ? 'border-red-500 focus:ring-red-200' : 'border-[#4F534C]/25 focus:border-[#656B4F] focus:ring-[#656B4F]/30'
+              }`}
+            />
+            {loading ? (
+              <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#656B4F]" />
+            ) : query ? (
+              <button
+                type="button"
+                onClick={resetSearch}
+                className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-[#8A9285] hover:bg-stone-100 hover:text-[#1A1E16]"
+                aria-label="Clear search"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : null}
 
-      {/* Search Input Box */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#656B4F]" />
-        {loading && (
-          <Loader2 className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#656B4F]" />
-        )}
-        <input
-          id="address-search"
-          type="search"
-          value={query}
-          onFocus={() => setIsFocused(true)}
-          onChange={(event) => {
-            setHasSelectedAddress(false);
-            setSelectedPrecision(null);
-            setSelectedAccuracy(null);
-            setQuery(event.target.value);
-            onLocationSearchChange();
-            setIsFocused(true);
-          }}
-          placeholder="e.g. RS Puram, DB Road, Gandhipuram, Saibaba Colony, Peelamedu, 641002..."
-          autoComplete="off"
-          className="w-full rounded-xl border border-[#4F534C]/25 bg-white py-3 pl-10 pr-10 text-sm text-[#1A1E16] outline-none focus:ring-2 focus:ring-[#656B4F] shadow-xs"
-        />
-      </div>
-      {selectedPrecision === 'area' && (
-        <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900 flex items-center gap-1.5">
-          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <span>Area selected & delivery rate calculated. Please fill in your Door No. and Street details below.</span>
+            {isFocused && (hasSuggestions || showNoResults) && (
+              <div className="absolute left-0 right-0 top-full z-50 mt-1.5 flex max-h-80 flex-col divide-y divide-stone-100 overflow-y-auto rounded-xl border border-[#4F534C]/20 bg-white shadow-2xl">
+                {osmResults.length > 0 && (
+                  <div className="order-1">
+                    <p className="bg-stone-50 px-3.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-stone-500">Street & building matches</p>
+                    {osmResults.map((item, index) => (
+                      <button
+                        key={`${item.place_id}-${index}`}
+                        type="button"
+                        onClick={() => selectOsmAddress(item)}
+                        className="flex w-full items-start gap-2.5 px-3.5 py-3 text-left transition-colors hover:bg-[#F4F8F0]"
+                      >
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#8A9285]" />
+                        <span className="line-clamp-2 text-sm font-medium leading-snug text-[#1A1E16]">{item.display_name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {localResults.length > 0 && (
+                  <div className="order-2">
+                    <p className="bg-[#F3FBEE] px-3.5 py-1.5 text-[10px] font-black uppercase tracking-wider text-[#50563D]">Coimbatore areas</p>
+                    {localResults.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => selectMasterArea(item)}
+                        className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[#F4F8F0]"
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <MapPin className="h-4 w-4 shrink-0 text-[#656B4F]" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-bold text-[#1A1E16]">{item.title}</span>
+                            <span className="block truncate text-xs text-[#61665D]">{item.subtitle}</span>
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-xs font-black text-[#50563D]">₹{item.deliveryFee}</span>
+                          <span className="block text-[10px] font-semibold text-stone-400">~{item.distanceKm} km</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {showNoResults && (
+                  <p className="px-3.5 py-3 text-xs font-semibold text-[#5A6355]">
+                    No matches yet. Try a nearby area name or your 6-digit PIN code.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* GPS option */}
+          <button
+            type="button"
+            onClick={handleUseLiveLocation}
+            disabled={isLocating}
+            className="mt-2 flex w-full items-center gap-3 rounded-xl border border-[#656B4F]/20 bg-white px-3 py-2.5 text-left transition-colors hover:bg-[#F4F8F0] disabled:cursor-wait disabled:opacity-70"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF0E5] text-[#50563D]">
+              {isLocating ? <Loader2 className="h-4 w-4 animate-spin" /> : <LocateFixed className="h-4 w-4" />}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-black text-[#50563D]">{isLocating ? 'Finding your location...' : 'Use my current location'}</span>
+              <span className="block text-[11px] font-medium text-[#5A6355]">Uses your phone GPS for the most accurate delivery charge</span>
+            </span>
+          </button>
+          {locationError && (
+            <p role="alert" className="mt-2 flex items-start gap-1 text-xs font-semibold text-red-700">
+              <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
+              {locationError}
+            </p>
+          )}
+
+          {/* Popular areas: one swipeable row on phones, wrapped on larger screens */}
+          {!query && (
+            <div className="mt-3">
+              <p className="mb-1.5 text-[11px] font-bold text-[#5A6355]">Popular areas</p>
+              <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
+                {POPULAR_QUICK_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => handleChipClick(chip)}
+                    className="shrink-0 rounded-full border border-[#656B4F]/20 bg-white px-3 py-1.5 text-xs font-bold text-[#50563D] transition-colors hover:bg-[#EAF0E5] active:scale-95"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {hasError && (
+        <p role="alert" className="mt-2 flex items-start gap-1 text-xs font-semibold text-red-600">
+          <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />
+          {errorMessage}
         </p>
       )}
-      {selectedPrecision === 'map-search' && (
-        <p role="status" className="text-xs font-semibold text-[#50563D]">Map address selected. Check the pin against your exact house before continuing.</p>
-      )}
-      {selectedPrecision === 'gps' && selectedAccuracy !== null && (
-        <p role="status" className="text-xs font-semibold text-[#50563D]">Live GPS pin selected · reported accuracy ±{selectedAccuracy} m.</p>
-      )}
 
-      {/* Quick Popular Area Chips */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-        <span className="text-[10px] font-bold text-[#61665D] mr-0.5 flex items-center gap-1">
-          <Sparkles className="w-3 h-3 text-amber-500" />
-          <span>Popular:</span>
-        </span>
-        {POPULAR_QUICK_CHIPS.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            onClick={() => handleChipClick(chip)}
-            className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#EAF0E5] hover:bg-[#DDE8D6] text-[#50563D] border border-[#656B4F]/20 transition-all cursor-pointer active:scale-95"
-          >
-            {chip}
-          </button>
-        ))}
-      </div>
-
-      {/* Search Results Dropdown */}
-      {isFocused && hasSuggestions && (
-        <div className="absolute z-50 left-0 right-0 mt-1 flex max-h-80 w-full flex-col overflow-y-auto rounded-2xl border border-[#4F534C]/20 bg-white shadow-2xl divide-y divide-stone-100 animate-in fade-in zoom-in-95 duration-150">
-          
-          {/* Master Coimbatore Localities */}
-          {localResults.length > 0 && (
-            <div className="order-2">
-              <div className="px-3 py-1.5 bg-[#F3FBEE] text-[10px] font-black uppercase tracking-wider text-[#50563D] flex items-center justify-between border-b border-[#656B4F]/10">
-                <span>Coimbatore Areas & Sub-Localities ({localResults.length})</span>
-                <span>Approximate area pins</span>
-              </div>
-              {localResults.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => selectMasterArea(item)}
-                  className="flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[#EAF0E5] transition-colors cursor-pointer group"
-                >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <div className="w-6 h-6 rounded-lg bg-[#EAF0E5] group-hover:bg-[#656B4F] text-[#656B4F] group-hover:text-white flex items-center justify-center shrink-0 mt-0.5 transition-colors">
-                      <MapPin className="w-3.5 h-3.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-black text-[#1A1E16] truncate">
-                        {item.title}
-                      </div>
-                      <div className="text-[11px] font-semibold text-[#61665D] truncate">
-                        {item.subtitle}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="text-right shrink-0">
-                    <span className="text-[11px] font-black px-2 py-0.5 rounded bg-[#EAF0E5] text-[#50563D] border border-[#656B4F]/20">
-                      ₹{item.deliveryFee} fee
-                    </span>
-                    <div className="text-[10px] text-stone-400 font-bold mt-0.5">
-                      ~{item.distanceKm} km
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* OpenStreetMap Live GPS Results */}
-          {osmResults.length > 0 && (
-            <div className="order-1">
-              <div className="px-3 py-1.5 bg-stone-50 text-[10px] font-black uppercase tracking-wider text-stone-500 border-b border-stone-200">
-                <span>Street / Building Map Matches</span>
-              </div>
-              {osmResults.map((item, index) => (
-                <button
-                  key={`${item.place_id}-${index}`}
-                  type="button"
-                  onClick={() => selectOsmAddress(item)}
-                  className="flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left hover:bg-stone-50 transition-colors cursor-pointer"
-                >
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-stone-400" />
-                  <span className="text-xs font-medium leading-relaxed text-[#1A1E16]">
-                    {item.display_name}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <p className="text-[11px] text-[#59604F] flex items-center gap-1">
-        <span>📍 Direct bike delivery across all Coimbatore areas within 25 km from store (Koundampalayam). Delivery fee is ₹10/km (₹40 min to ₹250 max). Free over ₹2999.</span>
+      <p className="mt-3 flex items-center gap-1.5 border-t border-[#656B4F]/10 pt-2.5 text-[11px] font-medium text-[#5A6355]">
+        <Navigation className="h-3 w-3 shrink-0 text-[#656B4F]" />
+        Bike delivery from Koundampalayam · ₹10/km (min ₹40, max ₹250) · Free over ₹2999
       </p>
     </div>
   );
 }
-

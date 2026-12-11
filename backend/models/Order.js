@@ -34,6 +34,8 @@ const orderSchema = new mongoose.Schema(
     subtotal: { type: Number },
     deliveryFee: { type: Number },
     convenienceFee: { type: Number, default: 0 },
+    couponCode: { type: String },
+    discountAmount: { type: Number, default: 0 },
     totalAmount: { type: Number, required: true },
     paymentMethod: { type: String, default: 'Razorpay (Online)' },
     razorpayOrderId: { type: String },

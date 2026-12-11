@@ -1,3 +1,5 @@
+import { cleanShippingAddress, addressIncludes } from './formatAddress';
+
 export interface OrderPrintData {
   id?: string;
   _id?: string;
@@ -25,6 +27,8 @@ export interface OrderPrintData {
   subtotal?: number;
   deliveryFee?: number;
   convenienceFee?: number;
+  couponCode?: string | null;
+  discountAmount?: number;
   totalAmount: number;
 }
 
@@ -49,9 +53,10 @@ export function generatePrintSlipHtml(order: OrderPrintData): string {
     order.totalAmount - (order.deliveryFee || 0) - (order.convenienceFee || 0);
 
   const destinationParts = [order.city, order.district, order.state].filter(Boolean).join(', ');
-  const fullDestination = `${order.shippingAddress}${order.landmark ? ` (Landmark: ${order.landmark})` : ''}${
-    destinationParts ? `, ${destinationParts}` : ''
-  }${order.pincode ? ` - ${order.pincode}` : ''}`;
+  const cleanAddress = cleanShippingAddress(order.shippingAddress);
+  const fullDestination = `${cleanAddress}${order.landmark && !addressIncludes(cleanAddress, order.landmark) ? ` (Landmark: ${order.landmark})` : ''}${
+    destinationParts && !addressIncludes(cleanAddress, order.city) ? `, ${destinationParts}` : ''
+  }${order.pincode && !addressIncludes(cleanAddress, order.pincode) ? ` - ${order.pincode}` : ''}`;
 
   const rowsHtml = (order.items || [])
     .map(
@@ -413,7 +418,7 @@ export function generatePrintSlipHtml(order: OrderPrintData): string {
           <div class="cust-name">${escapeHtml(order.customerName || 'Valued Customer')}</div>
           <div>Phone: <strong>+91 ${escapeHtml(order.customerPhone || 'N/A')}</strong></div>
           ${order.customerEmail ? `<div>Email: ${escapeHtml(order.customerEmail)}</div>` : ''}
-          <div style="color:#666;margin-top:2px;">Address: ${escapeHtml(order.shippingAddress || 'N/A')}</div>
+          <div style="color:#666;margin-top:2px;">Address: ${escapeHtml(cleanShippingAddress(order.shippingAddress) || 'N/A')}</div>
         </div>
       </div>
 
@@ -467,6 +472,14 @@ export function generatePrintSlipHtml(order: OrderPrintData): string {
             <span>Items Subtotal:</span>
             <span class="val">₹${Number(calculatedSubtotal).toFixed(2)}</span>
           </div>
+          ${
+            order.discountAmount
+              ? `<div class="sum-row">
+                  <span>Coupon${order.couponCode ? ` (${order.couponCode})` : ''}:</span>
+                  <span class="val">-₹${Number(order.discountAmount).toFixed(2)}</span>
+                </div>`
+              : ''
+          }
           <div class="sum-row">
             <span>Cold Chain Delivery:</span>
             <span class="val">${(order.deliveryFee || 0) === 0 ? 'FREE' : `₹${Number(order.deliveryFee).toFixed(2)}`}</span>

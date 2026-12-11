@@ -5,7 +5,8 @@ const jwt = require('jsonwebtoken');
 const { generateInvoicePdf, numberToWords } = require('./pdfService');
 
 // ─── Environment-aware URLs & Company Metadata ───────────────────────────────
-const FRONTEND_URL = process.env.FRONTEND_URL || 'https://buy.tnmockmeat.com';
+const { resolvePublicSiteUrl } = require('../utils/publicUrl');
+const FRONTEND_URL = resolvePublicSiteUrl();
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5000';
 const WEBSITE_URL = 'buy.tnmockmeat.com';
 const COMPANY_NAME = 'Sakthi Frozen Foods';
@@ -36,6 +37,11 @@ function getInvoiceToken(order) {
 // ─── Company Logo URL (Lightweight, never base64 in emails to prevent Gmail clipping) ───
 function getCompanyLogo() {
   return `${FRONTEND_URL}/logo.png`;
+}
+
+// Checkout appends "[area pin: lat, lng]" to the stored address; customers should only see the clean address.
+function cleanAddress(address) {
+  return String(address || '').replace(/\s*\[(?:area|map-search|gps)?\s*pin:[^\]]*\]\s*$/i, '').trim();
 }
 
 function stripHtml(html) {
@@ -321,7 +327,7 @@ function buildInvoiceHtml(order) {
             <p style="margin:0 0 3px;font-size:15px;font-weight:700;color:#1E201D;">${order.customerName}</p>
             <p style="margin:0 0 3px;color:#555E51;">Email: <strong>${order.customerEmail}</strong></p>
             <p style="margin:0 0 3px;color:#555E51;">Phone: <strong>+91 ${order.customerPhone}</strong></p>
-            <p style="margin:4px 0 0;color:#555E51;">Address: ${order.shippingAddress}</p>
+            <p style="margin:4px 0 0;color:#555E51;">Address: ${cleanAddress(order.shippingAddress)}</p>
           </div>
         </td>
 
@@ -333,7 +339,7 @@ function buildInvoiceHtml(order) {
           </div>
           <div style="padding:16px 18px;font-size:13px;line-height:1.5;color:#2D3823;">
             <p style="margin:0 0 3px;font-size:15px;font-weight:700;color:#1E201D;">${order.customerName}</p>
-            <p style="margin:0 0 3px;color:#555E51;">Address: ${order.shippingAddress}</p>
+            <p style="margin:0 0 3px;color:#555E51;">Address: ${cleanAddress(order.shippingAddress)}</p>
             ${order.landmark ? `<p style="margin:0 0 3px;color:#555E51;">Landmark: <strong>${order.landmark}</strong></p>` : ''}
             <p style="margin:0 0 3px;color:#555E51;">${[order.city, order.district, order.state].filter(Boolean).join(', ')}${order.pincode ? ' - ' + order.pincode : ''}</p>
             <p style="margin:4px 0 0;color:#555E51;">Contact Phone: <strong>+91 ${order.customerPhone}</strong></p>
@@ -380,6 +386,11 @@ function buildInvoiceHtml(order) {
               <td style="padding:9px 16px;font-size:13px;color:#555E51;border-bottom:1px solid #E4E9DC;">Subtotal</td>
               <td style="padding:9px 16px;font-size:13px;color:#1E201D;text-align:right;font-weight:700;border-bottom:1px solid #E4E9DC;">₹${Number(subtotal).toFixed(2)}</td>
             </tr>
+            ${order.discountAmount ? `
+            <tr>
+              <td style="padding:9px 16px;font-size:13px;color:#B4541B;border-bottom:1px solid #E4E9DC;">Coupon${order.couponCode ? ` (${order.couponCode})` : ''}</td>
+              <td style="padding:9px 16px;font-size:13px;color:#B4541B;text-align:right;font-weight:700;border-bottom:1px solid #E4E9DC;">-₹${Number(order.discountAmount).toFixed(2)}</td>
+            </tr>` : ''}
             <tr>
               <td style="padding:9px 16px;font-size:13px;color:#555E51;border-bottom:1px solid #E4E9DC;">Cold Chain Delivery</td>
               <td style="padding:9px 16px;font-size:13px;color:#1E201D;text-align:right;font-weight:700;border-bottom:1px solid #E4E9DC;">${deliveryFee === 0 ? 'FREE' : `₹${Number(deliveryFee).toFixed(2)}`}</td>
@@ -515,7 +526,7 @@ function buildUserOrderEmail(order) {
         </div>
         <div style="padding:10px 12px;font-size:12px;line-height:1.4;color:#2D3823;">
           <p style="margin:0 0 2px;font-weight:700;color:#1E201D;">${order.customerName}</p>
-          <p style="margin:0 0 2px;color:#555E51;">${order.shippingAddress}</p>
+          <p style="margin:0 0 2px;color:#555E51;">${cleanAddress(order.shippingAddress)}</p>
           <p style="margin:0;color:#555E51;">${[order.city, order.state].filter(Boolean).join(', ')}${order.pincode ? ' - ' + order.pincode : ''}</p>
         </div>
       </td>
@@ -545,6 +556,11 @@ function buildUserOrderEmail(order) {
       <td style="padding:8px 14px;font-size:13px;color:#555E51;border-bottom:1px solid #E4E9DC;">Subtotal</td>
       <td style="padding:8px 14px;font-size:13px;color:#1E201D;text-align:right;font-weight:700;border-bottom:1px solid #E4E9DC;">₹${Number(subtotal).toFixed(2)}</td>
     </tr>
+            ${order.discountAmount ? `
+            <tr>
+              <td style="padding:8px 14px;font-size:13px;color:#B4541B;border-bottom:1px solid #E4E9DC;">Coupon${order.couponCode ? ` (${order.couponCode})` : ''}</td>
+              <td style="padding:8px 14px;font-size:13px;color:#B4541B;text-align:right;font-weight:700;border-bottom:1px solid #E4E9DC;">-₹${Number(order.discountAmount).toFixed(2)}</td>
+            </tr>` : ''}
     <tr>
       <td style="padding:8px 14px;font-size:13px;color:#555E51;border-bottom:1px solid #E4E9DC;">Cold Chain Delivery</td>
       <td style="padding:8px 14px;font-size:13px;color:#1E201D;text-align:right;font-weight:700;border-bottom:1px solid #E4E9DC;">${deliveryFee === 0 ? 'FREE' : `₹${Number(deliveryFee).toFixed(2)}`}</td>
@@ -639,7 +655,7 @@ function buildAdminOrderEmail(order) {
   <div style="background:#F5F8F2;border:1.5px solid #D4DBC9;border-radius:8px;padding:12px 16px;margin-bottom:16px;font-size:12px;color:#2D3823;">
     <p style="margin:0 0 3px;font-size:14px;font-weight:700;color:#1E201D;">Customer: ${order.customerName}</p>
     <p style="margin:0 0 3px;color:#555E51;">Email: <strong>${order.customerEmail}</strong> | Phone: <strong>+91 ${order.customerPhone}</strong></p>
-    <p style="margin:0;color:#555E51;">Delivery Address: ${order.shippingAddress}${order.city ? ', ' + order.city : ''}${order.pincode ? ' - ' + order.pincode : ''}</p>
+    <p style="margin:0;color:#555E51;">Delivery Address: ${cleanAddress(order.shippingAddress)}${order.city ? ', ' + order.city : ''}${order.pincode ? ' - ' + order.pincode : ''}</p>
   </div>
 
   <table width="100%" cellpadding="0" cellspacing="0" style="border:1.5px solid #656B4F;border-radius:8px;overflow:hidden;border-collapse:collapse;margin-bottom:18px;">
