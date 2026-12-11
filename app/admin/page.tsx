@@ -775,7 +775,17 @@ export default function AdminPortalPage() {
   };
 
   // Metrics
-  const totalRevenue = orders.reduce((sum, o) => sum + o.totalAmount, 0);
+  // Revenue counts only successful orders (same rule as Analytics): failed, expired,
+  // cancelled and refunded orders are excluded.
+  const isRevenueOrder = (o: OrderType) =>
+    !isOrderFailedOrExpired(o) &&
+    o.status !== 'Payment Failed' &&
+    o.status !== 'Cancelled' &&
+    o.paymentStatus !== 'Refunded' &&
+    o.refundStatus !== 'Processed' &&
+    (o.status === 'Confirmed' || o.paymentStatus === 'Paid');
+  const totalRevenue =
+    Math.round(orders.filter(isRevenueOrder).reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0) * 100) / 100;
   const confirmedOrdersCount = orders.filter(o => o.status === 'Confirmed' || o.paymentStatus === 'Paid').length;
   const awaitingPaymentOrdersCount = orders.filter(o => !isOrderFailedOrExpired(o) && (o.status === 'Awaiting Payment' || o.status === 'Pending') && o.paymentStatus === 'Pending').length;
   const failedOrCancelledOrdersCount = orders.filter(o => isOrderFailedOrExpired(o) || o.status === 'Payment Failed' || o.status === 'Cancelled').length;

@@ -30,6 +30,7 @@ import {
   ArrowRight,
   Star,
   ChevronLeft,
+  ArrowLeft,
   ChevronRight,
   Leaf,
   Heart,
@@ -200,26 +201,6 @@ const DEFAULT_HOMEPAGE_CATEGORIES: CategoryItem[] = [
     link: '/shop?category=Frozen%20Snacks',
     img: '/assets/a677a7a9-c56a-4885-a823-51be3e0177b3.jpg',
     description: 'Samosas, Rolls & Momos',
-  },
-];
-
-// FAQs Data
-const FAQS = [
-  {
-    q: 'Is Sakthi Frozen mock meat completely plant-based?',
-    a: 'Yes, all our products are 100% plant-based and contain no animal meat, artificial preservatives or additives. Made purely with non-GMO soy, pea isolate, and authentic botanical spices.',
-  },
-  {
-    q: 'Which ingredients are used?',
-    a: 'We use non-GMO soy protein isolate, yellow pea protein, shiitake & oyster mushroom extracts, wheat gluten, and cold-pressed natural spices.',
-  },
-  {
-    q: 'How should I store the products?',
-    a: 'Store sealed packets at -18°C in your freezer. Shelf life is 12 months. When ready to cook, thaw for 10 minutes or add directly into hot oil or gravies.',
-  },
-  {
-    q: 'Is it suitable for kids?',
-    a: 'Absolutely! Our plant meats are rich in clean protein and natural dietary fiber with zero cholesterol, making them healthy and delicious for growing children.',
   },
 ];
 
@@ -533,7 +514,8 @@ export default function StorefrontHomePage() {
   const [loading, setLoading] = useState(true);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [activeReviewIndex, setActiveReviewIndex] = useState(0);
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [reviewsPaused, setReviewsPaused] = useState(false);
+  const reviewTouchStartX = useRef<number | null>(null);
 
   const categoryScrollRef = useRef<HTMLDivElement>(null);
   const veganShowcaseScrollRef = useRef<HTMLDivElement>(null);
@@ -789,6 +771,19 @@ export default function StorefrontHomePage() {
   };
 
   const displayReviews = reviews;
+  const reviewCount = displayReviews.length;
+  const goToNextReview = () => setActiveReviewIndex((prev) => (reviewCount ? (prev + 1) % reviewCount : 0));
+  const goToPrevReview = () => setActiveReviewIndex((prev) => (reviewCount ? (prev - 1 + reviewCount) % reviewCount : 0));
+
+  // Auto-advance the review carousel; pauses on hover/focus and for reduced-motion users.
+  useEffect(() => {
+    if (reviewsPaused || reviewCount < 2) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => {
+      setActiveReviewIndex((prev) => (prev + 1) % reviewCount);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [reviewsPaused, reviewCount]);
 
   const currentHeroBanner = HERO_BANNERS[heroDishIndex] || HERO_BANNERS[0];
 
@@ -2007,214 +2002,181 @@ export default function StorefrontHomePage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* 7. LOVED BY CUSTOMERS & FAQS */}
+        {/* 7. LOVED BY CUSTOMERS — FULL-WIDTH REVIEW CAROUSEL */}
         {/* ========================================================================= */}
-        <section className="py-10 md:py-14 site-shell">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        <section className="py-10 md:py-14 site-shell" aria-labelledby="reviews-heading">
+          <div
+            className="relative overflow-hidden rounded-[28px] sm:rounded-[40px] bg-gradient-to-br from-[#3D422E] via-[#4A5038] to-[#5A6146] px-0 py-10 sm:py-14 text-white shadow-sm"
+            onMouseEnter={() => setReviewsPaused(true)}
+            onMouseLeave={() => setReviewsPaused(false)}
+            onFocusCapture={() => setReviewsPaused(true)}
+            onBlurCapture={() => setReviewsPaused(false)}
+          >
+            {/* soft decorative glows */}
+            <div aria-hidden className="pointer-events-none absolute -top-24 -left-16 h-64 w-64 rounded-full bg-[#CFE0B8]/10 blur-3xl" />
+            <div aria-hidden className="pointer-events-none absolute -bottom-24 -right-10 h-72 w-72 rounded-full bg-[#CFE0B8]/10 blur-3xl" />
 
-            <div className="lg:col-span-5 bg-[#EAF3E7] rounded-[28px] sm:rounded-[36px] p-5 sm:p-7 border border-[#DFEBE0] shadow-xs flex flex-col justify-between text-left relative overflow-hidden space-y-4">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-[#50563D] tracking-tight font-display">
-                    Loved by Customers
-                  </h2>
-                  <a
-                    href={GOOGLE_MAPS_REVIEW_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3.5 py-1.5 bg-[#50563D] hover:bg-[#3D422E] text-white rounded-full text-xs font-bold transition-all shadow-xs shrink-0 flex items-center gap-1.5 hover:scale-105 active:scale-95"
-                  >
-                    <GoogleGIcon className="w-3.5 h-3.5 bg-white rounded-full p-0.5" />
-                    <span>Review on Google</span>
-                  </a>
-                </div>
-                <p className="text-xs sm:text-sm text-[#4E5E4C] font-medium">
-                  Join thousands of happy customers choosing a healthier plant-based lifestyle.
-                </p>
-              </div>
+            {/* Heading */}
+            <div className="relative px-5 sm:px-10 text-center max-w-3xl mx-auto">
+              <Sparkles aria-hidden className="hidden md:block absolute left-0 lg:-left-10 top-2 w-12 h-12 text-[#CFE0B8]" />
+              <h2 id="reviews-heading" className="text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold tracking-tight font-display leading-tight">
+                Loved by <span className="text-[#CFE0B8]">Our Customers</span>
+              </h2>
+              <p className="mt-3 text-sm sm:text-base text-white/75 font-medium">
+                Real words from families, caterers and food lovers who switched to plant-based meat with Sakthi Frozen Foods.
+              </p>
 
-              {/* Official Google Review Summary Card with Overall 4.9 Ranking, Star Breakdown & Direct Link */}
-              <GoogleReviewSummary variant="card" />
-
-              {/* Customer Testimonial Slider */}
-              {reviewsLoading && displayReviews.length === 0 ? (
-                <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-stone-200/80 animate-pulse space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex gap-1">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <div key={n} className="w-3.5 h-3.5 rounded bg-stone-200" />
-                      ))}
-                    </div>
-                    <div className="h-4 w-24 bg-stone-200 rounded-full" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="h-3.5 bg-stone-200 rounded w-full" />
-                    <div className="h-3.5 bg-stone-200 rounded w-4/5" />
-                  </div>
-                  <div className="flex items-center gap-2.5 pt-2 border-t border-stone-100">
-                    <div className="w-7 h-7 rounded-full bg-stone-200 shrink-0" />
-                    <div className="space-y-1 flex-1">
-                      <div className="h-3 w-24 bg-stone-200 rounded" />
-                      <div className="h-2.5 w-16 bg-stone-200 rounded" />
-                    </div>
-                  </div>
-                </div>
-              ) : displayReviews.length === 0 ? (
-                <div className="bg-white rounded-2xl p-5 shadow-xs border border-dashed border-[#656B4F]/30 text-center space-y-3">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF0E5] text-[#50563D] text-xs font-black shadow-2xs">
-                    <Sparkles className="w-3.5 h-3.5 text-[#50563D]" />
-                    <span>You are the first to put a review!</span>
-                  </div>
-                  <div className="flex justify-center gap-1">
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <div className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-3.5 py-1.5 text-xs sm:text-sm font-bold">
+                  <GoogleGIcon className="w-4 h-4 bg-white rounded-full p-0.5" />
+                  <span>4.9</span>
+                  <span className="flex items-center gap-0.5">
                     {[1, 2, 3, 4, 5].map((n) => (
-                      <Star key={n} className="w-4 h-4 text-stone-300" />
+                      <Star key={n} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                     ))}
-                  </div>
-                  <p className="text-xs text-[#61665D] max-w-xs mx-auto font-medium">
-                    Be the first to share your experience with Sakthi Frozen Plant-Based Foods on Google!
-                  </p>
-                  <a
-                    href={GOOGLE_MAPS_REVIEW_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#50563D] hover:bg-[#3D422E] text-white rounded-xl text-xs font-black transition-all shadow-xs hover:scale-105 active:scale-95"
-                  >
-                    <GoogleGIcon className="w-3.5 h-3.5 bg-white rounded-full p-0.5" />
-                    <span>Write the First Review</span>
-                  </a>
+                  </span>
+                  <span className="text-white/70 font-semibold">on Google</span>
                 </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-stone-200/80 relative">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-1">
-                        {[...Array(displayReviews[activeReviewIndex]?.rating || 5)].map((_, i) => (
-                          <Star key={i} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                        ))}
-                      </div>
-                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#50563D] bg-[#EAF0E5] px-2 py-0.5 rounded-full">
-                        <GoogleGIcon className="w-3 h-3" />
-                        Verified Customer
-                      </span>
-                    </div>
-
-                    <p className="text-xs sm:text-[13px] text-[#2C382A] font-medium leading-relaxed italic">
-                      &ldquo;{displayReviews[activeReviewIndex]?.comment}&rdquo;
-                    </p>
-
-                    <div className="flex items-center justify-between pt-2.5 mt-2 border-t border-stone-100">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-[#EAF0E5] text-[#656B4F] font-black text-xs flex items-center justify-center border border-[#656B4F]/30 overflow-hidden shadow-2xs shrink-0">
-                          {displayReviews[activeReviewIndex]?.authorName?.charAt(0) || 'P'}
-                        </div>
-                        <div>
-                          <h4 className="font-extrabold text-xs text-[#50563D] leading-tight">
-                            {displayReviews[activeReviewIndex]?.authorName}
-                          </h4>
-                          <p className="text-[10px] text-[#61665D]">
-                            {displayReviews[activeReviewIndex]?.location || 'Verified Buyer'}
-                          </p>
-                        </div>
-                      </div>
-
-                      {displayReviews.length > 1 && (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() =>
-                              setActiveReviewIndex((prev) => (prev > 0 ? prev - 1 : displayReviews.length - 1))
-                            }
-                            className="w-6 h-6 rounded-full bg-white border border-stone-200 shadow-2xs flex items-center justify-center text-stone-700 hover:bg-stone-50 hover:text-black transition-colors"
-                            aria-label="Previous review"
-                          >
-                            <ChevronLeft className="w-3 h-3" />
-                          </button>
-                          <button
-                            onClick={() =>
-                              setActiveReviewIndex((prev) => (prev + 1) % displayReviews.length)
-                            }
-                            className="w-6 h-6 rounded-full bg-white border border-stone-200 shadow-2xs flex items-center justify-center text-stone-700 hover:bg-stone-50 hover:text-black transition-colors"
-                            aria-label="Next review"
-                          >
-                            <ChevronRight className="w-3 h-3" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {displayReviews.length > 1 && (
-                    <div className="flex items-center justify-center gap-1.5 pt-0.5">
-                      {displayReviews.map((_, dotIdx) => (
-                        <button
-                          key={dotIdx}
-                          onClick={() => setActiveReviewIndex(dotIdx)}
-                          className={`h-1.5 rounded-full transition-all ${
-                            activeReviewIndex === dotIdx ? 'w-5 bg-[#50563D]' : 'w-1.5 bg-stone-300'
-                          }`}
-                          aria-label={`Go to slide ${dotIdx + 1}`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+                <a
+                  href={GOOGLE_MAPS_REVIEW_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#EAF3E7] hover:bg-white text-[#3D422E] px-4 py-1.5 text-xs sm:text-sm font-extrabold transition-colors"
+                >
+                  <span>Write a review</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </a>
+              </div>
             </div>
 
-            <div className="lg:col-span-7 flex flex-col space-y-4">
-              <div className="flex items-start sm:items-end justify-between gap-3">
-                <div className="text-left space-y-1 min-w-0">
-                  <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-[#50563D] tracking-tight font-display">
-                    Frequently Asked Questions
-                  </h2>
-                  <p className="text-xs sm:text-sm text-[#4E5E4C] font-medium">
-                    Find answers to common questions.
-                  </p>
-                </div>
-                <Link
-                  href="/shop"
-                  className="text-xs sm:text-sm font-extrabold text-[#50563D] hover:text-[#3E442F] inline-flex items-center gap-1.5 transition-colors shrink-0 whitespace-nowrap pb-1 mt-1 sm:mt-0"
+            {/* Carousel */}
+            {displayReviews.length > 0 && (
+              <div
+                className="relative mt-8 sm:mt-10 [--cw:78%] sm:[--cw:56%] lg:[--cw:36%] xl:[--cw:32%] [--gap:14px] sm:[--gap:20px] lg:[--gap:24px]"
+                role="region"
+                aria-roledescription="carousel"
+                aria-label="Customer reviews"
+                onTouchStart={(e) => {
+                  reviewTouchStartX.current = e.touches[0].clientX;
+                }}
+                onTouchEnd={(e) => {
+                  const start = reviewTouchStartX.current;
+                  reviewTouchStartX.current = null;
+                  if (start === null) return;
+                  const delta = e.changedTouches[0].clientX - start;
+                  if (Math.abs(delta) > 40) (delta < 0 ? goToNextReview : goToPrevReview)();
+                }}
+              >
+                <div
+                  className="flex items-center transition-transform duration-500 ease-out motion-reduce:transition-none"
+                  style={{
+                    transform: `translateX(calc(50% - var(--cw) / 2 - ${activeReviewIndex} * (var(--cw) + var(--gap))))`,
+                  }}
                 >
-                  <span className="whitespace-nowrap">View All</span>
-                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                </Link>
-              </div>
-
-              <div className="space-y-3">
-                {FAQS.map((faq, idx) => {
-                  const isOpen = openFaqIndex === idx;
-                  return (
-                    <div
-                      key={idx}
-                      className="rounded-2xl border border-stone-200/80 bg-white shadow-2xs transition-all overflow-hidden"
-                    >
-                      <button
-                        onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                        className="w-full p-4 sm:p-4.5 text-left font-bold text-xs sm:text-sm text-[#50563D] flex items-center justify-between gap-3 group cursor-pointer"
+                  {displayReviews.map((review, idx) => {
+                    const isActive = idx === activeReviewIndex;
+                    const rating = review.rating || 5;
+                    return (
+                      <article
+                        key={review.id || review._id || idx}
+                        aria-hidden={!isActive}
+                        onClick={() => !isActive && setActiveReviewIndex(idx)}
+                        className={`relative shrink-0 w-[var(--cw)] mr-[var(--gap)] rounded-3xl p-5 sm:p-6 text-left transition-all duration-500 motion-reduce:transition-none ${
+                          isActive
+                            ? 'bg-white text-[#1E201D] shadow-xl scale-100 opacity-100'
+                            : 'bg-white/10 text-white border border-white/10 scale-[0.92] opacity-60 cursor-pointer hover:opacity-80'
+                        }`}
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="w-5 h-5 rounded-full bg-[#50563D] text-white flex items-center justify-center shrink-0">
-                            <Check className="w-3 h-3 text-[#EAF0E5]" />
-                          </div>
-                          <span className="font-extrabold text-[#50563D] group-hover:text-[#3E442F] transition-colors">
-                            {faq.q}
+                        <div className="flex items-center gap-2">
+                          <span className="flex items-center gap-0.5">
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Star
+                                key={n}
+                                className={`w-4 h-4 sm:w-[18px] sm:h-[18px] ${
+                                  n <= rating ? 'fill-amber-400 text-amber-400' : isActive ? 'text-stone-300' : 'text-white/30'
+                                }`}
+                              />
+                            ))}
+                          </span>
+                          <span className={`text-sm font-bold ${isActive ? 'text-stone-600' : 'text-white/80'}`}>
+                            {rating.toFixed(1)}
+                          </span>
+                          <span
+                            className={`ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              isActive ? 'bg-[#EAF0E5] text-[#50563D]' : 'bg-white/10 text-white/80'
+                            }`}
+                          >
+                            <GoogleGIcon className="w-3 h-3" />
+                            Google review
                           </span>
                         </div>
-                        <span className="text-[#50563D] font-extrabold text-base shrink-0">
-                          {isOpen ? '−' : '+'}
-                        </span>
-                      </button>
 
-                      {isOpen && (
-                        <div className="px-5 pb-4 text-xs text-[#555C52] leading-relaxed border-t border-stone-100 text-left">
-                          <p className="pt-2">{faq.a}</p>
+                        <p
+                          className={`mt-4 text-sm sm:text-[15px] leading-relaxed font-medium line-clamp-5 min-h-[6.5rem] ${
+                            isActive ? 'text-[#2C382A]' : 'text-white/85'
+                          }`}
+                        >
+                          {review.comment}
+                        </p>
+
+                        <div className="mt-5 flex items-end justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-10 h-10 rounded-full font-black text-sm flex items-center justify-center shrink-0 ${
+                                isActive ? 'bg-[#50563D] text-white' : 'bg-white/15 text-white'
+                              }`}
+                            >
+                              {review.authorName?.charAt(0)?.toUpperCase() || 'S'}
+                            </div>
+                            <div className="min-w-0">
+                              <h3 className={`font-extrabold text-sm truncate ${isActive ? 'text-[#1E201D]' : 'text-white'}`}>
+                                {review.authorName}
+                              </h3>
+                              <p className={`text-xs truncate ${isActive ? 'text-[#61665D]' : 'text-white/65'}`}>
+                                {[review.location, review.dateText].filter(Boolean).join(' · ') || 'Verified customer'}
+                              </p>
+                            </div>
+                          </div>
+                          <svg
+                            aria-hidden
+                            viewBox="0 0 48 36"
+                            className={`w-10 h-8 sm:w-12 sm:h-9 shrink-0 ${isActive ? 'text-[#50563D]/15' : 'text-white/15'}`}
+                            fill="currentColor"
+                          >
+                            <path d="M0 36V20.4C0 8.9 6.2 2.1 18.6 0l2 4.6C13.9 6.4 10.6 10.2 10.4 16H20v20H0Zm28 0V20.4C28 8.9 34.2 2.1 46.6 0l2 4.6c-6.7 1.8-10 5.6-10.2 11.4H48v20H28Z" />
+                          </svg>
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
+            {/* Controls */}
+            {displayReviews.length > 1 && (
+              <div className="relative mt-8 flex items-center justify-center gap-4">
+                <button
+                  type="button"
+                  onClick={goToPrevReview}
+                  className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
+                  aria-label="Previous review"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <span className="min-w-[4.5rem] text-center text-sm font-bold tabular-nums text-white/80" aria-live="polite">
+                  {String(activeReviewIndex + 1).padStart(2, '0')} / {String(displayReviews.length).padStart(2, '0')}
+                </span>
+                <button
+                  type="button"
+                  onClick={goToNextReview}
+                  className="w-12 h-12 rounded-full bg-[#EAF3E7] hover:bg-white text-[#3D422E] flex items-center justify-center shadow-md transition-colors cursor-pointer"
+                  aria-label="Next review"
+                >
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
