@@ -55,6 +55,7 @@ function publicCoupon(coupon) {
   return {
     id: coupon._id.toString(),
     code: coupon.code,
+    kind: coupon.kind || 'general',
     description: coupon.description || '',
     discountType: coupon.discountType,
     discountValue: coupon.discountValue,

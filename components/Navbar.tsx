@@ -46,6 +46,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import SearchOverlay from './SearchOverlay';
 import { fetchApi } from '@/lib/apiConfig';
 import { CategoryType } from '@/lib/types';
+import { usePersonalReward } from '@/lib/personalRewards';
 
 interface NavbarProps {
   activeCategory?: string;
@@ -60,6 +61,8 @@ export default function Navbar({
   const pathname = usePathname() || '/';
   const { totalItems } = useCart();
   const { user, logout } = useAuth();
+  const { reward } = usePersonalReward();
+  const unreadReward = Boolean(reward && !reward.readAt);
   const { wishlistCount } = useWishlist();
 
   const [isFooterVisible, setIsFooterVisible] = useState(false);
@@ -364,6 +367,17 @@ export default function Navbar({
 
               {user ? (
                 <div className="flex items-center gap-1">
+                  <Link href="/account#notifications" title="Website notifications" aria-label={unreadReward ? 'Notifications, unread coupon reward' : 'Notifications'}
+                    onClick={(event) => {
+                      if (pathname === '/account') {
+                        event.preventDefault();
+                        window.location.hash = 'notifications';
+                      }
+                    }}
+                    className="relative rounded-lg p-1.5 text-gray-700 transition-all hover:bg-gray-100 sm:p-2">
+                    <Bell className="h-5 w-5" />
+                    {unreadReward && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[#E06A26] ring-2 ring-white" />}
+                  </Link>
                   <Link
                     href="/orders"
                     className="p-1.5 sm:p-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-all hidden sm:flex items-center"
@@ -618,6 +632,18 @@ export default function Navbar({
                     <UserRound className="h-4 w-4" />
                     <span>{user ? 'My account & orders' : 'Sign in / Create account'}</span>
                   </Link>
+                  {user && (
+                    <Link href="/account#notifications" onClick={(event) => {
+                      setIsMobileMenuOpen(false);
+                      if (pathname === '/account') {
+                        event.preventDefault();
+                        window.location.hash = 'notifications';
+                      }
+                    }} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-semibold text-[#26362a] hover:bg-[#edf3e9]">
+                      <Bell className="h-4 w-4" /> <span>Notifications</span>
+                      {unreadReward && <span className="ml-auto rounded-full bg-[#E06A26] px-2 py-0.5 text-xs font-bold text-white">New</span>}
+                    </Link>
+                  )}
 
                   {/* Corporate & Wholesale link */}
                   <a
@@ -788,7 +814,10 @@ export default function Navbar({
                 : 'text-[#6F776B] hover:text-[#50563D] hover:bg-[#F3F6EF]'
             }`}
           >
-            <UserRound className="w-4.5 h-4.5 mb-0.5" />
+            <span className="relative">
+              <UserRound className="w-4.5 h-4.5 mb-0.5" />
+              {unreadReward && <span className="absolute -right-1.5 -top-1 h-2.5 w-2.5 rounded-full bg-[#E06A26] ring-1 ring-white" />}
+            </span>
             <span className="text-[10px] font-bold leading-none">Account</span>
           </Link>
         </div>

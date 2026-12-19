@@ -183,8 +183,10 @@ function startServer() {
       await connectDB();
       console.log('Backend database is ready.');
       if (!retryTimer) {
+        const { processPendingRewards } = require('./services/rewardService');
         const runNotificationRetry = () => {
           retryDueNotifications().catch((error) => console.error(JSON.stringify({ type: 'notification_retry_worker_failure', error: error.message })));
+          processPendingRewards().catch((error) => console.error('Reward processing retry error:', error.message));
         };
         runNotificationRetry();
         retryTimer = setInterval(runNotificationRetry, 30 * 1000);

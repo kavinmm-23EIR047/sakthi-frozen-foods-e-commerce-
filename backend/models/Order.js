@@ -36,6 +36,8 @@ const orderSchema = new mongoose.Schema(
     convenienceFee: { type: Number, default: 0 },
     couponCode: { type: String },
     discountAmount: { type: Number, default: 0 },
+    rewardProgramTracked: { type: Boolean, default: false },
+    rewardProcessedAt: { type: Date },
     totalAmount: { type: Number, required: true },
     paymentMethod: { type: String, default: 'Razorpay (Online)' },
     razorpayOrderId: { type: String },

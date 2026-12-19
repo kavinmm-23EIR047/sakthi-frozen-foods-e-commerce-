@@ -12,6 +12,12 @@ const couponSchema = new mongoose.Schema(
     maxDiscount: { type: Number, default: 0, min: 0 },
     isActive: { type: Boolean, default: true },
     isPublic: { type: Boolean, default: true },
+    kind: { type: String, enum: ['general', 'first-order-reward'], default: 'general' },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    sourceOrder: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+    reservedOrder: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+    redeemedOrder: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
+    notificationReadAt: { type: Date, default: null },
     startsAt: { type: Date },
     expiresAt: { type: Date },
   },
@@ -19,5 +25,6 @@ const couponSchema = new mongoose.Schema(
 );
 
 couponSchema.index({ isActive: 1, isPublic: 1 });
+couponSchema.index({ owner: 1 }, { unique: true, partialFilterExpression: { kind: 'first-order-reward' } });
 
 module.exports = mongoose.models.Coupon || mongoose.model('Coupon', couponSchema);

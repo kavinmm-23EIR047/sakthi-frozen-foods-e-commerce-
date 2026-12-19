@@ -77,8 +77,96 @@ beforeEach(async () => {
     Order.deleteMany({}),
     Notification.deleteMany({}),
     PaymentEvent.deleteMany({}),
+    require('../models/Coupon').deleteMany({}),
+    require('../models/RewardSettings').deleteMany({}),
     cacheService.delPattern('*'),
   ]);
+});
+
+test('general coupons and personal first-order rewards follow the checkout and account flow', async (t) => {
+  const Coupon = require('../models/Coupon');
+  const { processPaidOrder } = require('../services/rewardService');
+  const previousBrevoKey = process.env.BREVO_API_KEY;
+  process.env.BREVO_API_KEY = 'test-provider-key';
+  t.after(() => {
+    if (previousBrevoKey === undefined) delete process.env.BREVO_API_KEY;
+    else process.env.BREVO_API_KEY = previousBrevoKey;
+  });
+  await Coupon.init();
+  const createAccount = async (email, role = 'Customer') => {
+    const user = await User.create({ name: 'Test User', email, password: 'password123', phone: '9999999999', role });
+    return { user, token: jwt.sign({ id: user._id, sessionVersion: user.sessionVersion || 0 }, process.env.JWT_SECRET, { expiresIn: '1h' }) };
+  };
+  const adminUser = await createAccount('coupon-admin@example.com', 'Admin');
+  const customer = await createAccount('reward-customer@example.com');
+  const other = await createAccount('reward-other@example.com');
+  const adminAuth = `Bearer ${adminUser.token}`;
+  const customerAuth = `Bearer ${customer.token}`;
+  const item = await product({ stock: 10 });
+  const general = await request(app).post('/api/coupons').set('Authorization', adminAuth)
+    .send({ code: 'GENERAL10', discountType: 'percentage', discountValue: 10, appliesTo: 'all' });
+  assert.equal(general.status, 201);
+  const settings = await request(app).put('/api/coupons/reward-settings').set('Authorization', adminAuth)
+    .send({ enabled: true, discountType: 'percentage', discountValue: 15, maxDiscount: 80, minOrderAmount: 0, validityDays: 30 });
+  assert.equal(settings.status, 200);
+
+  const first = await Order.create({
+    orderNumber: 'SKT-REWARD-FIRST', user: customer.user._id,
+    customerName: customer.user.name, customerEmail: customer.user.email, customerPhone: customer.user.phone,
+    shippingAddress: 'Address', items: [{ productId: item.id, name: item.name, weight: item.weight, price: item.price, quantity: 1 }],
+    totalAmount: 180, paymentStatus: 'Pending', status: 'Awaiting Payment',
+    razorpayOrderId: 'first_reward_gateway', rewardProgramTracked: true,
+  });
+  const previousPaymentOrder = razorpayMock.payment.order_id;
+  const previousGatewayOrder = razorpayMock.order.id;
+  razorpayMock.order.id = first.razorpayOrderId;
+  razorpayMock.payment.order_id = first.razorpayOrderId;
+  try {
+    const verified = await request(app).post('/api/payment/verify').send({
+      razorpay_order_id: first.razorpayOrderId, razorpay_payment_id: razorpayMock.payment.id,
+      razorpay_signature: paymentSignature(first.razorpayOrderId),
+    });
+    assert.equal(verified.status, 200);
+  } finally {
+    razorpayMock.payment.order_id = previousPaymentOrder;
+    razorpayMock.order.id = previousGatewayOrder;
+  }
+  let rewardEmail;
+  for (let attempt = 0; attempt < 100 && rewardEmail?.status !== 'Sent'; attempt += 1) {
+    rewardEmail = await Notification.findOne({ eventType: 'coupon.first-order-reward', recipient: customer.user.email }).lean();
+    if (rewardEmail?.status !== 'Sent') await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(rewardEmail?.status, 'Sent');
+  const paidFirst = await Order.findById(first._id);
+  await Promise.all([processPaidOrder(paidFirst), processPaidOrder(paidFirst)]);
+  const mine = await request(app).get('/api/coupons/mine').set('Authorization', customerAuth);
+  assert.equal(mine.status, 200);
+  assert.equal(mine.body.data.status, 'available');
+  assert.equal(mine.body.data.discountValue, 15);
+  assert.equal(await Coupon.countDocuments({ kind: 'first-order-reward', owner: customer.user._id }), 1);
+  assert.equal(await Notification.countDocuments({ eventType: 'coupon.first-order-reward', recipient: customer.user.email }), 1);
+  assert.equal((await request(app).get('/api/coupons/mine').set('Authorization', `Bearer ${other.token}`)).body.data, null);
+  const active = await request(app).get('/api/coupons/active');
+  assert.deepEqual(active.body.data.map((c) => c.code), ['GENERAL10']);
+  const code = mine.body.data.code;
+  const items = [{ productId: item.id, price: item.price, quantity: 1 }];
+  assert.equal((await request(app).post('/api/coupons/validate').set('Authorization', customerAuth).send({ code, items })).body.data.discount, 18);
+  assert.equal((await request(app).post('/api/coupons/validate').set('Authorization', `Bearer ${other.token}`).send({ code, items })).status, 400);
+  assert.equal((await request(app).post('/api/coupons/validate').send({ code, items })).status, 400);
+  await request(app).post('/api/coupons/mine/read').set('Authorization', customerAuth);
+  assert.ok((await request(app).get('/api/coupons/mine').set('Authorization', customerAuth)).body.data.readAt);
+
+  const body = { customerName: customer.user.name, customerEmail: customer.user.email, customerPhone: customer.user.phone,
+    shippingAddress: 'Address', city: 'Pollachi', state: 'Tamil Nadu', couponCode: code,
+    items: [{ productId: item.id, weight: item.weight, quantity: 1 }] };
+  const checkout = await request(app).post('/api/orders').set('Authorization', customerAuth).send(body);
+  assert.equal(checkout.status, 201);
+  assert.equal(checkout.body.data.discountAmount, 18);
+  assert.equal((await request(app).post('/api/orders').set('Authorization', customerAuth).send(body)).status, 400);
+  const paid = await Order.findByIdAndUpdate(checkout.body.data.id, { paymentStatus: 'Paid', status: 'Confirmed', paymentVerifiedAt: new Date() }, { new: true });
+  await processPaidOrder(paid);
+  assert.equal((await request(app).get('/api/coupons/mine').set('Authorization', customerAuth)).body.data.status, 'used');
+  assert.equal((await request(app).post('/api/coupons/validate').set('Authorization', customerAuth).send({ code, items })).status, 400);
 });
 
 async function register(email = 'customer@example.com', password = 'password123', role = 'Customer') {

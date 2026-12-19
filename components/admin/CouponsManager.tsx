@@ -5,6 +5,7 @@ import { CheckSquare, Edit, Loader2, Plus, Search, Square, TicketPercent, Trash2
 import { fetchApi } from '@/lib/apiConfig';
 import { invalidateCouponCache } from '@/lib/coupons';
 import type { ProductType } from '@/lib/types';
+import RewardSettingsManager from './RewardSettingsManager';
 
 type AdminCoupon = {
   id: string;
@@ -228,6 +229,8 @@ export default function CouponsManager({ products }: { products: ProductType[] }
         </button>
       </div>
 
+      <RewardSettingsManager />
+      <h3 className="text-base font-black text-[#1E201D]">General coupons</h3>
       {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">{error}</p>}
 
       {loading ? (

@@ -287,11 +287,10 @@ export default function Footer() {
                 Developed by <a href="https://www.akwebflairtechnologies.in/" target="_blank" rel="noopener noreferrer" className="text-[#A9F2B7]/70 hover:text-[#A9F2B7] transition-colors underline underline-offset-2">akwebflairtechnologies</a>
               </p>
             </div>
-            ``
             <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
               <Link href="/help" className="hover:text-white transition-colors">
                 Help &amp; Support
-                ``         </Link>
+              </Link>
               <span className="text-white/55">•</span>
               <Link href="/terms" className="hover:text-white transition-colors">
                 Terms &amp; Conditions

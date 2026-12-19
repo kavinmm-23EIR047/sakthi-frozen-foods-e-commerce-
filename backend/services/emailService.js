@@ -53,6 +53,67 @@ function stripHtml(html) {
     .trim();
 }
 
+function escapeEmailText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character]);
+}
+
+function buildNextOrderRewardEmail(reward) {
+  const code = escapeEmailText(reward.code);
+  const discount = reward.discountType === 'percentage' ? `${Number(reward.discountValue)}% off` : `₹${Number(reward.discountValue)} off`;
+  const expiry = new Date(reward.expiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+  const terms = [
+    reward.discountType === 'percentage' && reward.maxDiscount > 0 ? `Maximum discount ₹${Number(reward.maxDiscount)}` : '',
+    reward.minOrderAmount > 0 ? `Minimum order ₹${Number(reward.minOrderAmount)}` : '',
+    `Valid until ${expiry}`,
+  ].filter(Boolean);
+  const termRows = terms.map((term) => `<tr><td style="padding:4px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#46503E;">${escapeEmailText(term)}</td></tr>`).join('');
+  const accountUrl = escapeEmailText(`${FRONTEND_URL}/account#coupons`);
+  const logoUrl = escapeEmailText(`${FRONTEND_URL}/icon-192.png`);
+
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Your next-order coupon</title></head>
+<body style="margin:0;padding:0;background-color:#F1F4EC;font-family:Arial,Helvetica,sans-serif;color:#1E201D;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your ${discount} personal reward is ready for your next order.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#F1F4EC;">
+    <tr><td align="center" style="padding:24px 12px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background-color:#FFFFFF;border:1px solid #D4DBC9;border-radius:16px;">
+        <tr><td style="padding:18px 24px;border-bottom:1px solid #D4DBC9;background-color:#FFFFFF;">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td valign="middle" style="padding-right:12px;"><img src="${logoUrl}" width="48" height="48" alt="" style="display:block;border:0;width:48px;height:48px;"></td>
+            <td valign="middle" style="font-family:Arial,Helvetica,sans-serif;font-size:19px;line-height:24px;font-weight:700;color:#35412E;">${COMPANY_NAME}<br><span style="font-size:11px;line-height:16px;font-weight:700;letter-spacing:1px;color:#656B4F;">CUSTOMER REWARDS</span></td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:28px 24px 24px;background-color:#50563D;">
+          <p style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:16px;font-weight:700;letter-spacing:1.4px;color:#DCE8CC;">FIRST ORDER REWARD</p>
+          <h1 style="margin:0 0 8px;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:34px;font-weight:700;color:#FFFFFF;">Your next-order coupon is ready</h1>
+          <p style="margin:0;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:23px;color:#EFF4E9;">Thank you for your first order with ${COMPANY_NAME}.</p>
+        </td></tr>
+        <tr><td style="padding:24px;background-color:#FFFFFF;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;background-color:#F4F8EF;border:2px dashed #879571;border-radius:12px;">
+            <tr><td align="center" style="padding:22px 14px;">
+              <p style="margin:0 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;font-weight:700;letter-spacing:1px;color:#50563D;">YOUR PERSONAL DISCOUNT</p>
+              <p style="margin:0 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:30px;line-height:36px;font-weight:700;color:#35412E;">${discount}</p>
+              <p style="margin:0 0 5px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#50563D;">COUPON CODE</p>
+              <p style="margin:0;font-family:Consolas,Menlo,monospace;font-size:18px;line-height:26px;font-weight:700;letter-spacing:1px;color:#283322;word-break:break-word;">${code}</p>
+            </td></tr>
+          </table>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;">${termRows}<tr><td style="padding:4px 0;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#46503E;">Single use · All products</td></tr></table>
+          <p style="margin:18px 0 12px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:22px;color:#46503E;">View your coupon in My Account, then apply the code at checkout.</p>
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background-color:#50563D;border-radius:8px;">
+            <a href="${accountUrl}" style="display:inline-block;padding:13px 22px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:20px;font-weight:700;color:#FFFFFF;text-decoration:none;">View my coupon</a>
+          </td></tr></table>
+        </td></tr>
+        <tr><td style="padding:16px 24px;background-color:#F4F6F0;border-top:1px solid #D4DBC9;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:19px;color:#505A49;">
+          ${COMPANY_NAME}<br>Customer support · ${COMPANY_PHONE}
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+}
+
 // ─── Nodemailer Transporter ──────────────────────────────────────────────────
 function getTransporter() {
   return nodemailer.createTransport({
@@ -863,6 +924,7 @@ module.exports = {
   buildAdminOrderEmail,
   buildOtpEmail,
   buildOrderStatusUpdateEmail,
+  buildNextOrderRewardEmail,
   numberToWords,
   getCompanyLogo,
   FRONTEND_URL,

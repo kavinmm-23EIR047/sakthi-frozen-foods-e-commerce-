@@ -3,11 +3,13 @@
 import React, { useState } from 'react';
 import { Check, Loader2, TicketPercent, X } from 'lucide-react';
 import { couponLabel, formatINR, type CartCouponState } from '@/lib/coupons';
+import { usePersonalReward } from '@/lib/personalRewards';
 
 /** Coupon entry + suggestions. Shared by the cart and checkout summaries. */
 export default function CouponPicker({ coupon }: { coupon: CartCouponState }) {
   const [input, setInput] = useState('');
   const { appliedCoupon, result, discount, suggestions, message, setMessage, isApplying, apply, remove } = coupon;
+  const { reward } = usePersonalReward();
 
   const submit = async (code: string) => {
     const ok = await apply(code);
@@ -72,6 +74,15 @@ export default function CouponPicker({ coupon }: { coupon: CartCouponState }) {
         </div>
       )}
       {message && <p className="text-xs font-semibold text-red-700">{message}</p>}
+
+      {reward?.status === 'available' && (
+        <button type="button" onClick={() => submit(reward.code)} disabled={isApplying}
+          className="flex w-full items-center gap-2 rounded-xl border border-[#E06A26]/50 bg-[#FFF6EF] px-3 py-2 text-left disabled:opacity-60">
+          <TicketPercent className="h-4 w-4 shrink-0 text-[#E06A26]" />
+          <span className="min-w-0 flex-1 text-xs font-bold text-[#7A3410]">Your reward · {couponLabel(reward)}</span>
+          <span className="text-xs font-black text-[#7A3410]">Apply</span>
+        </button>
+      )}
 
       {suggestions.length > 0 && (
         <div className="space-y-1.5">

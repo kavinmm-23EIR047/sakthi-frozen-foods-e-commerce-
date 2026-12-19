@@ -135,7 +135,7 @@ async function deliverNotification(notificationId) {
   }
 }
 
-async function dispatchNotification({ notificationKey, eventType, channel, recipient, subject, message, html, pdfBase64, pdfFilename, orderId }) {
+async function dispatchNotification({ notificationKey, eventType, channel, recipient, subject, message, html, pdfBase64, pdfFilename, orderId, deferDelivery = false }) {
   let notification;
   // Retry the save a few times: if it never lands in the DB, the retry worker can't pick it up
   // later and the email would be lost for good.
@@ -168,7 +168,7 @@ async function dispatchNotification({ notificationKey, eventType, channel, recip
     else await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
   }
   }
-  if (!notification || notification.status === 'Sent') return notification;
+  if (!notification || notification.status === 'Sent' || deferDelivery) return notification;
   return deliverNotification(notification._id);
 }
 
@@ -219,6 +219,10 @@ async function queueOrderNotifications(order, eventType) {
     eventType === 'payment.success' || eventType === 'payment.verified';
 
   if (shouldSendCustomerInvoice) {
+    const { processPaidOrder } = require('./rewardService');
+    jobs.push(processPaidOrder(order).catch((error) => {
+      console.error('First order reward processing error:', error.message);
+    }));
     const customerHtml = buildUserOrderEmail(order);
 
     jobs.push(

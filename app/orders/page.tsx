@@ -44,6 +44,8 @@ import NotificationManager from '@/components/NotificationManager';
 import PhonePromptModal from '@/components/PhonePromptModal';
 import { printCommercialBill } from '@/lib/printUtils';
 import OptimizedImage from '@/components/OptimizedImage';
+import { RewardCoupons, RewardNotification } from '@/components/RewardAccountPanel';
+import { usePersonalReward } from '@/lib/personalRewards';
 
 declare global {
   interface Window {
@@ -61,9 +63,25 @@ const formatRupees = (value: number | undefined | null) => {
 export default function OrdersAndAccountPage() {
   const router = useRouter();
   const { user, logout, loading: authLoading } = useAuth();
-  const { clearCart } = useCart();
+  const { clearCart, totalItems } = useCart();
+  const { reward, markRead } = usePersonalReward();
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'profile' | 'notifications'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'profile' | 'coupons' | 'notifications'>('orders');
+
+  useEffect(() => {
+    const syncTab = () => {
+      const tab = window.location.hash.slice(1);
+      if (tab === 'orders' || tab === 'profile' || tab === 'coupons' || tab === 'notifications') setActiveTab(tab);
+    };
+    syncTab();
+    window.addEventListener('hashchange', syncTab);
+    return () => window.removeEventListener('hashchange', syncTab);
+  }, []);
+
+  const selectTab = (tab: 'orders' | 'profile' | 'coupons' | 'notifications') => {
+    setActiveTab(tab);
+    window.history.replaceState(null, '', `#${tab}`);
+  };
   const [showPhoneModal, setShowPhoneModal] = useState(false);
   const [orders, setOrders] = useState<OrderType[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -571,7 +589,7 @@ export default function OrdersAndAccountPage() {
         {/* ========================================================================= */}
         <div className="flex items-center gap-2 border-b border-stone-200 pb-2 overflow-x-auto">
           <button
-            onClick={() => setActiveTab('orders')}
+            onClick={() => selectTab('orders')}
             className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
               activeTab === 'orders'
                 ? 'bg-[#50563D] text-white shadow-xs'
@@ -592,7 +610,7 @@ export default function OrdersAndAccountPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab('profile')}
+            onClick={() => selectTab('profile')}
             className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
               activeTab === 'profile'
                 ? 'bg-[#50563D] text-white shadow-xs'
@@ -604,7 +622,18 @@ export default function OrdersAndAccountPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab('notifications')}
+            onClick={() => selectTab('coupons')}
+            className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
+              activeTab === 'coupons' ? 'bg-[#50563D] text-white shadow-xs' : 'bg-white text-stone-600 hover:bg-stone-100 border border-stone-200'
+            }`}
+          >
+            <TicketPercent className="w-4 h-4" />
+            <span>My Coupons</span>
+            {reward && !reward.readAt && <span className="rounded-full bg-[#E06A26] px-2 py-0.5 text-[10px] text-white">New</span>}
+          </button>
+
+          <button
+            onClick={() => selectTab('notifications')}
             className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-all flex items-center gap-2 shrink-0 cursor-pointer ${
               activeTab === 'notifications'
                 ? 'bg-[#50563D] text-white shadow-xs'
@@ -613,8 +642,18 @@ export default function OrdersAndAccountPage() {
           >
             <Bell className="w-4 h-4" />
             <span>Notifications & Permissions</span>
+            {reward && !reward.readAt && <span className="h-2.5 w-2.5 rounded-full bg-[#E06A26]" aria-label="Unread notification" />}
           </button>
         </div>
+
+        {reward && !reward.readAt && activeTab === 'orders' && (
+          <button type="button" onClick={() => selectTab('notifications')}
+            className="flex w-full items-center gap-3 rounded-xl border border-[#E06A26]/50 bg-[#FFF6EF] p-3 text-left text-sm font-bold text-[#7A3410]">
+            <Bell className="h-5 w-5 shrink-0" /> Your next-order coupon is ready <ArrowRight className="ml-auto h-4 w-4" />
+          </button>
+        )}
+
+        {activeTab === 'coupons' && <RewardCoupons reward={reward} hasCartItems={totalItems > 0} />}
 
         {/* ========================================================================= */}
         {/* 3. TAB CONTENT: MY ORDERS */}
@@ -1089,6 +1128,7 @@ export default function OrdersAndAccountPage() {
         {/* ========================================================================= */}
         {activeTab === 'notifications' && (
           <div className="space-y-6">
+            <RewardNotification reward={reward} markRead={markRead} viewCoupons={() => selectTab('coupons')} />
             <NotificationManager />
           </div>
         )}

@@ -37,6 +37,7 @@ import {
 import { printCommercialBill } from '@/lib/printUtils';
 import OptimizedImage from '@/components/OptimizedImage';
 import DeliveryLoadingScreen from '@/components/DeliveryLoadingScreen';
+import { invalidatePersonalReward } from '@/lib/personalRewards';
 
 const WHATSAPP_PHONE = '918056389214';
 
@@ -54,6 +55,10 @@ export default function OrderSuccessPage() {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const cartClearedRef = useRef(false);
+
+  useEffect(() => {
+    if (rawOrderId) invalidatePersonalReward();
+  }, [rawOrderId]);
 
   // Clear cart and pending payment session flags on landing
   useEffect(() => {

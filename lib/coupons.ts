@@ -8,6 +8,7 @@ import { fetchApi } from './apiConfig';
 export type CouponType = {
   id: string;
   code: string;
+  kind?: 'general' | 'first-order-reward';
   description: string;
   discountType: 'percentage' | 'flat';
   discountValue: number;

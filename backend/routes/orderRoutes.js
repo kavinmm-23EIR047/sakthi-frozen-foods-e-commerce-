@@ -8,6 +8,7 @@ const Product = require('../models/Product');
 const Cart = require('../models/Cart');
 const Coupon = require('../models/Coupon');
 const { computeCouponDiscount } = require('../utils/coupons');
+const { personalCouponError, reservePersonalCoupon, releasePersonalCoupon } = require('../services/rewardService');
 const { protect, optionalProtect, admin } = require('../middleware/authMiddleware');
 const rateLimit = require('express-rate-limit');
 const { queueOrderNotifications } = require('../services/notificationService');
@@ -294,6 +295,7 @@ function normalizeWeight(w) {
 
 router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => {
   let created;
+  let appliedCoupon;
   try {
     const body = req.body || {};
     if (!validateCustomer(body) || !Array.isArray(body.items) || body.items.length === 0 || body.items.length > 50) {
@@ -393,6 +395,8 @@ router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => 
     const couponCode = typeof body.couponCode === 'string' ? body.couponCode.trim().toUpperCase() : '';
     if (couponCode) {
       const coupon = await Coupon.findOne({ code: couponCode }).lean();
+      const personalError = await personalCouponError(coupon, req.user?._id);
+      if (personalError) return res.status(400).json({ success: false, couponError: true, error: personalError });
       const couponResult = computeCouponDiscount(
         coupon,
         items.map((item, index) => ({
@@ -407,6 +411,7 @@ router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => 
       }
       discountAmount = couponResult.discount;
       appliedCouponCode = coupon.code;
+      appliedCoupon = coupon;
     }
     const payableSubtotal = Math.max(0, subtotal - discountAmount);
 
@@ -444,12 +449,19 @@ router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => 
       convenienceFee,
       couponCode: appliedCouponCode,
       discountAmount,
+      rewardProgramTracked: Boolean(req.user?._id),
       items,
       totalAmount,
       paymentMethod,
       status: 'Awaiting Payment',
       paymentStatus: 'Pending',
     });
+
+    if (appliedCoupon && !(await reservePersonalCoupon(appliedCoupon, req.user?._id, created._id))) {
+      await Order.findByIdAndDelete(created._id);
+      created = null;
+      return res.status(400).json({ success: false, couponError: true, error: 'This personal coupon is no longer available' });
+    }
 
     let razorpayOrder;
     try {
@@ -464,6 +476,7 @@ router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => 
     } catch (rzpErr) {
       console.error('Razorpay order creation failed:', rzpErr?.message || rzpErr);
       if (created?._id) {
+        await releasePersonalCoupon(created._id).catch(() => {});
         await Order.findByIdAndDelete(created._id).catch(() => {});
       }
       const rzpMessage =
@@ -497,7 +510,10 @@ router.post('/', createOrderLimiter, optionalProtect, async (req, res, next) => 
       razorpayKeyId: process.env.RAZORPAY_KEY_ID,
     });
   } catch (error) {
-    if (created?._id && !created.razorpayOrderId) await Order.findByIdAndDelete(created._id).catch(() => {});
+    if (created?._id && !created.razorpayOrderId) {
+      await releasePersonalCoupon(created._id).catch(() => {});
+      await Order.findByIdAndDelete(created._id).catch(() => {});
+    }
     next(error);
   }
 });
