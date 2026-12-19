@@ -277,12 +277,12 @@ export default function ProductDetailPage() {
           </button>
         </div>
 
-        {/* 2. MAIN PRODUCT OVERVIEW (IMAGE + COMMERCE PANEL WITH BALANCED MATCHING HEIGHT) */}
-        <div className="bg-white rounded-3xl p-4 sm:p-6 lg:p-8 border border-[#D4DBC9] shadow-xs grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+        {/* 2. MAIN PRODUCT OVERVIEW */}
+        <div className="bg-white rounded-3xl p-4 sm:p-6 lg:p-8 border border-[#D4DBC9] shadow-xs grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           
-          {/* LEFT: PRODUCT IMAGE SHOWCASE (SAME HEIGHT AS DETAILS ON PC/LAPTOP) */}
-          <div className="lg:col-span-6 flex flex-col justify-between h-full space-y-3">
-            <div className="relative w-full h-[260px] sm:h-[340px] lg:h-[400px] xl:h-[420px] rounded-3xl overflow-hidden bg-[#EAF0E5] border border-[#D4DBC9] shadow-xs group flex-1">
+          {/* LEFT: PRODUCT IMAGE SHOWCASE */}
+          <div className="lg:col-span-6 flex flex-col gap-3">
+            <div className="relative mx-auto aspect-square w-full max-w-[560px] rounded-3xl overflow-hidden bg-[#EAF0E5] border border-[#D4DBC9] shadow-xs group">
               <OptimizedImage
                 src={product.image}
                 alt={product.name}
@@ -345,8 +345,8 @@ export default function ProductDetailPage() {
             </div>
           </div>
 
-          {/* RIGHT: COMMERCE & SPECIFICATION PANEL (SAME HEIGHT AS IMAGE) */}
-          <div className="lg:col-span-6 flex flex-col justify-between h-full space-y-3.5">
+          {/* RIGHT: COMMERCE & SPECIFICATION PANEL */}
+          <div className="lg:col-span-6 flex flex-col gap-5">
             <div className="space-y-2">
               {/* Clean Horizontal Badges */}
               <div className="flex flex-wrap items-center gap-2">
