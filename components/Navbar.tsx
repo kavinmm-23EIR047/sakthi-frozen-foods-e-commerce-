@@ -44,7 +44,7 @@ import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { useWishlist } from '@/context/WishlistContext';
 import SearchOverlay from './SearchOverlay';
-import { fetchApi } from '@/lib/apiConfig';
+import { getCategories } from '@/lib/categories';
 import { CategoryType } from '@/lib/types';
 import { usePersonalReward } from '@/lib/personalRewards';
 
@@ -110,10 +110,8 @@ export default function Navbar({
   useEffect(() => {
     let active = true;
     const loadCategories = async () => {
-      const response = await fetchApi('/categories');
-      if (active && response.success && Array.isArray(response.data)) {
-        setCategories(response.data.filter((category: CategoryType) => category?.id && category?.name));
-      }
+      const data = await getCategories();
+      if (active) setCategories(data);
     };
 
     loadCategories().catch((error) => console.error('Error fetching navbar categories:', error));

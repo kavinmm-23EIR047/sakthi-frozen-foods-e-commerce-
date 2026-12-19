@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Phone, Mail, MapPin, ShieldCheck, FileText, RefreshCw, Lock, MessageCircle, X, ExternalLink, Building2, HelpCircle, Truck } from 'lucide-react';
-import { fetchApi } from '@/lib/apiConfig';
+import { getCategories } from '@/lib/categories';
 import { MAIN_SITE_URL } from '@/lib/config';
 import GoogleReviewSummary from './GoogleReviewSummary';
 import logo from '../logo.png';
@@ -16,10 +16,8 @@ export default function Footer() {
   useEffect(() => {
     const loadCategories = async () => {
       try {
-        const res = await fetchApi('/categories');
-        if (res.success && Array.isArray(res.data)) {
-          setCategories(res.data);
-        }
+        const data = await getCategories();
+        setCategories(data);
       } catch (err) {
         console.error('Error fetching categories in Footer:', err);
       }
