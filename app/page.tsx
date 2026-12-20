@@ -6,6 +6,8 @@ import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import CouponBadge from '@/components/CouponBadge';
+import HomeCouponsSection from '@/components/HomeCouponsSection';
+import FirstOrderOffer from '@/components/FirstOrderOffer';
 import TransparentPattyGraphic from '@/components/TransparentPattyGraphic';
 import ResponsiveSlidePaginatedGrid from '@/components/ResponsiveSlidePaginatedGrid';
 import SeoCoverageSection from '@/components/SeoCoverageSection';
@@ -848,6 +850,8 @@ export default function StorefrontHomePage() {
                       Enjoy the same rich taste and satisfying texture as real meat — made from plants, for a healthier you and a healthier planet.
                     </p>
 
+                    <FirstOrderOffer />
+
                     {/* 4 Feature Badges in Full Horizontal Row spanning full width */}
                     <div className="py-1 sm:py-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 w-full">
                       <div className="flex items-center gap-1.5 sm:gap-2 bg-white/90 border border-[#656B4F]/20 px-2 sm:px-2.5 py-1.5 rounded-xl shadow-2xs">
@@ -1016,6 +1020,8 @@ export default function StorefrontHomePage() {
             </div>
           </div>
         </section>
+
+        <HomeCouponsSection />
 
         {/* ========================================================================= */}
         {/* 2. SHOP BY CATEGORY SECTION (Connected to Backend, Full Medium Width & Smooth Mobile/Tab Swipe) */}

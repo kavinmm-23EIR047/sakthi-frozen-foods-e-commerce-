@@ -8,9 +8,9 @@ const { buildNextOrderRewardEmail } = require('./emailService');
 const DEFAULT_SETTINGS = Object.freeze({
   enabled: true,
   discountType: 'percentage',
-  discountValue: 10,
-  maxDiscount: 100,
-  minOrderAmount: 0,
+  discountValue: 5,
+  maxDiscount: 0,
+  minOrderAmount: 3000,
   validityDays: 30,
 });
 
