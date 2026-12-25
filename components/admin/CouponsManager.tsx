@@ -21,6 +21,7 @@ type AdminCoupon = {
   isPublic: boolean;
   startsAt: string | null;
   expiresAt: string | null;
+  ownerIds: string[];
 };
 
 type FormState = {
@@ -36,6 +37,18 @@ type FormState = {
   isPublic: boolean;
   startsAt: string;
   expiresAt: string;
+  ownerIds: string[];
+  customerSpecific: boolean;
+};
+
+type CustomerOption = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  totalOrders: number;
+  totalSpent: number;
 };
 
 const EMPTY_FORM: FormState = {
@@ -51,6 +64,8 @@ const EMPTY_FORM: FormState = {
   isPublic: true,
   startsAt: '',
   expiresAt: '',
+  ownerIds: [],
+  customerSpecific: false,
 };
 
 const toDateInput = (value: string | null) => (value ? new Date(value).toISOString().slice(0, 10) : '');
@@ -73,6 +88,8 @@ export default function CouponsManager({ products }: { products: ProductType[] }
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
   const [productQuery, setProductQuery] = useState('');
+  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [customerQuery, setCustomerQuery] = useState('');
 
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -92,11 +109,21 @@ export default function CouponsManager({ products }: { products: ProductType[] }
     void loadCoupons();
   }, [loadCoupons]);
 
+  useEffect(() => {
+    void fetchApi<CustomerOption[]>('/users').then((res) => {
+      if (res.success && Array.isArray(res.data)) {
+        setCustomers(res.data.filter((customer) => customer.role !== 'Admin'));
+      }
+    });
+  }, []);
+
   const openCreate = () => {
     setEditingId(null);
     setForm(EMPTY_FORM);
     setFormError('');
     setProductQuery('');
+    setCustomerQuery('');
+    setCustomerQuery('');
     setModalOpen(true);
   };
 
@@ -115,6 +142,8 @@ export default function CouponsManager({ products }: { products: ProductType[] }
       isPublic: c.isPublic,
       startsAt: toDateInput(c.startsAt),
       expiresAt: toDateInput(c.expiresAt),
+      ownerIds: c.ownerIds || [],
+      customerSpecific: (c.ownerIds || []).length > 0,
     });
     setFormError('');
     setProductQuery('');
@@ -169,10 +198,12 @@ export default function CouponsManager({ products }: { products: ProductType[] }
     if (!Number.isFinite(value) || value <= 0) return setFormError('Enter a discount value greater than 0');
     if (form.discountType === 'percentage' && value > 90) return setFormError('Percentage cannot exceed 90%');
     if (form.appliesTo === 'selected' && form.productIds.length === 0) return setFormError('Select at least one product');
+    if (form.customerSpecific && form.ownerIds.length === 0) return setFormError('Select at least one customer');
 
     setSaving(true);
     const payload = {
       ...form,
+      ownerIds: form.customerSpecific ? form.ownerIds : [],
       code: form.code.trim().toUpperCase(),
       discountValue: value,
       maxDiscount: Number(form.maxDiscount) || 0,
@@ -289,6 +320,10 @@ export default function CouponsManager({ products }: { products: ProductType[] }
                   <div className="flex justify-between gap-2">
                     <dt>Shown on product cards</dt>
                     <dd className="font-bold text-[#1E201D]">{c.isPublic ? 'Yes' : 'No (code only)'}</dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt>Customer access</dt>
+                    <dd className="font-bold text-[#1E201D]">{c.ownerIds?.length ? `${c.ownerIds.length} selected account${c.ownerIds.length === 1 ? '' : 's'}` : 'All signed-in or guest users'}</dd>
                   </div>
                 </dl>
 
@@ -470,6 +505,63 @@ export default function CouponsManager({ products }: { products: ProductType[] }
                   <input type="checkbox" checked={form.isPublic} onChange={(e) => setForm({ ...form, isPublic: e.target.checked })} className="h-4 w-4 accent-[#656B4F]" />
                   Show &quot;coupon available&quot; on product cards
                 </label>
+              </div>
+
+              <div className="rounded-2xl border border-[#4F534C]/15 p-3">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-black text-[#1E201D]">
+                  <input
+                    type="checkbox"
+                    checked={form.customerSpecific}
+                    onChange={(e) => setForm({ ...form, customerSpecific: e.target.checked, ownerIds: e.target.checked ? form.ownerIds : [] })}
+                    className="h-4 w-4 accent-[#656B4F]"
+                  />
+                  Assign this coupon to selected customers only
+                </label>
+                {form.customerSpecific && (
+                  <div className="mt-3">
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#61665D]" />
+                      <input
+                        value={customerQuery}
+                        onChange={(e) => setCustomerQuery(e.target.value)}
+                        placeholder="Search customers by name, email or phone"
+                        className="w-full rounded-lg border border-[#4F534C]/20 py-2 pl-8 pr-2 text-sm outline-none focus:ring-2 focus:ring-[#656B4F]"
+                      />
+                    </div>
+                    <div className="mt-2 max-h-44 divide-y divide-[#4F534C]/10 overflow-y-auto rounded-xl border border-[#4F534C]/10">
+                      {customers
+                        .filter((customer) => `${customer.name} ${customer.email} ${customer.phone}`.toLowerCase().includes(customerQuery.trim().toLowerCase()))
+                        .map((customer) => {
+                          const checked = form.ownerIds.includes(customer.id);
+                          return (
+                            <label key={customer.id} className={`flex cursor-pointer items-center gap-3 px-3 py-2 text-xs ${checked ? 'bg-[#F4F8F0]' : 'hover:bg-stone-50'}`}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => setForm({
+                                  ...form,
+                                  ownerIds: e.target.checked
+                                    ? [...form.ownerIds, customer.id]
+                                    : form.ownerIds.filter((id) => id !== customer.id),
+                                })}
+                                className="h-4 w-4 shrink-0 accent-[#656B4F]"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate font-bold text-[#1E201D]">{customer.name}</span>
+                                <span className="block truncate text-[10px] text-[#61665D]">{customer.email} · {customer.phone}</span>
+                              </span>
+                              <span className="shrink-0 text-right text-[10px] font-bold text-[#50563D]">
+                                {customer.totalOrders} orders<br />₹{customer.totalSpent.toLocaleString('en-IN')} spent
+                              </span>
+                            </label>
+                          );
+                        })}
+                    </div>
+                    <p className="mt-2 text-[10px] font-semibold text-[#61665D]">
+                      {form.ownerIds.length} customer{form.ownerIds.length === 1 ? '' : 's'} selected
+                    </p>
+                  </div>
+                )}
               </div>
 
               {formError && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">{formError}</p>}

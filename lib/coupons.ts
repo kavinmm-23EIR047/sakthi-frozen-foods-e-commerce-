@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchApi } from './apiConfig';
+import { useAuth } from '@/context/AuthContext';
 
 // Keep the calculation in sync with backend/utils/coupons.js (the server recalculates every order).
 
@@ -17,6 +18,8 @@ export type CouponType = {
   minOrderAmount: number;
   maxDiscount: number;
   expiresAt?: string | null;
+  ownerIds?: string[];
+  accountSpecific?: boolean;
 };
 
 export type CouponCartItem = { productId: string; price: number; quantity: number };
@@ -80,25 +83,25 @@ export function getBestCouponForProduct(coupons: CouponType[], productIds: (stri
 }
 
 // One shared request for every card on the page.
-let couponCache: { data: CouponType[]; at: number } | null = null;
-let couponRequest: Promise<CouponType[]> | null = null;
+let couponCache: { userKey: string; data: CouponType[]; at: number } | null = null;
+let couponRequest: { userKey: string; promise: Promise<CouponType[]> } | null = null;
 const COUPON_TTL = 2 * 60 * 1000;
 
-function loadActiveCoupons(): Promise<CouponType[]> {
-  if (couponCache && Date.now() - couponCache.at < COUPON_TTL) return Promise.resolve(couponCache.data);
-  if (!couponRequest) {
-    couponRequest = fetchApi<CouponType[]>('/coupons/active')
+function loadActiveCoupons(userKey: string): Promise<CouponType[]> {
+  if (couponCache?.userKey === userKey && Date.now() - couponCache.at < COUPON_TTL) return Promise.resolve(couponCache.data);
+  if (couponRequest?.userKey === userKey) return couponRequest.promise;
+  const promise = fetchApi<CouponType[]>('/coupons/active')
       .then((res) => {
-        const data = res.success && Array.isArray(res.data) ? res.data : couponCache?.data || [];
-        couponCache = { data, at: Date.now() };
+        const data = res.success && Array.isArray(res.data) ? res.data : couponCache?.userKey === userKey ? couponCache.data : [];
+        couponCache = { userKey, data, at: Date.now() };
         return data;
       })
-      .catch(() => couponCache?.data || [])
+      .catch(() => couponCache?.userKey === userKey ? couponCache.data : [])
       .finally(() => {
-        couponRequest = null;
+        if (couponRequest?.promise === promise) couponRequest = null;
       });
-  }
-  return couponRequest;
+  couponRequest = { userKey, promise };
+  return promise;
 }
 
 export function invalidateCouponCache() {
@@ -106,16 +109,18 @@ export function invalidateCouponCache() {
 }
 
 export function useActiveCoupons() {
-  const [coupons, setCoupons] = useState<CouponType[]>(couponCache?.data || []);
+  const { user } = useAuth();
+  const userKey = user?._id || 'guest';
+  const [coupons, setCoupons] = useState<CouponType[]>(couponCache?.userKey === userKey ? couponCache.data : []);
   useEffect(() => {
     let alive = true;
-    loadActiveCoupons().then((data) => {
+    loadActiveCoupons(userKey).then((data) => {
       if (alive) setCoupons(data);
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [userKey]);
   return coupons;
 }
 

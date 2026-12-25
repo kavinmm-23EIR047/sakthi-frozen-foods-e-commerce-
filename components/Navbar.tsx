@@ -47,6 +47,8 @@ import SearchOverlay from './SearchOverlay';
 import { getCategories } from '@/lib/categories';
 import { CategoryType } from '@/lib/types';
 import { usePersonalReward } from '@/lib/personalRewards';
+import { couponLabel, useActiveCoupons } from '@/lib/coupons';
+import { fetchApi } from '@/lib/apiConfig';
 
 interface NavbarProps {
   activeCategory?: string;
@@ -62,6 +64,7 @@ export default function Navbar({
   const { totalItems } = useCart();
   const { user, logout } = useAuth();
   const { reward } = usePersonalReward();
+  const activeCoupons = useActiveCoupons();
   const unreadReward = Boolean(reward && !reward.readAt);
   const { wishlistCount } = useWishlist();
 
@@ -69,6 +72,13 @@ export default function Navbar({
   const [isMegaMenuOpen, setIsMegaMenuOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [categories, setCategories] = useState<CategoryType[]>([]);
+  const [rewardSettings, setRewardSettings] = useState<{
+    enabled: boolean;
+    discountType: 'percentage' | 'flat';
+    discountValue: number;
+    firstOrderMinAmount: number;
+    minOrderAmount: number;
+  } | null>(null);
 
   // Mobile quick chips slider drag & wheel state
   const mobileChipsRef = React.useRef<HTMLDivElement>(null);
@@ -119,6 +129,12 @@ export default function Navbar({
   }, []);
 
   useEffect(() => {
+    void fetchApi<typeof rewardSettings>('/coupons/reward-settings/public').then((res) => {
+      if (res.success && res.data) setRewardSettings(res.data);
+    });
+  }, []);
+
+  useEffect(() => {
     const updateFooterVisibility = () => {
       const footer = document.querySelector('footer');
       if (!footer) {
@@ -140,7 +156,35 @@ export default function Navbar({
   }, []);
 
   // Marquee announcement items
+  const rewardDiscount = reward
+    ? couponLabel(reward)
+    : rewardSettings
+      ? rewardSettings.discountType === 'percentage'
+        ? `${rewardSettings.discountValue}% OFF`
+        : `₹${rewardSettings.discountValue} OFF`
+      : 'First-order reward';
+  const firstMinimum = rewardSettings?.firstOrderMinAmount || 0;
+  const secondMinimum = reward?.minOrderAmount ?? rewardSettings?.minOrderAmount ?? 0;
+  const rewardAnnouncement = reward?.status === 'available'
+    ? `Your personal coupon is ready: ${rewardDiscount}${secondMinimum > 0 ? ` · Use on ₹${secondMinimum.toLocaleString('en-IN')}+ second order` : ' · Any second-order amount'}`
+    : user
+      ? firstMinimum > 0
+        ? `First paid order of ₹${firstMinimum.toLocaleString('en-IN')}+ earns ${rewardDiscount} for your next order`
+        : `Complete your first paid order to earn ${rewardDiscount}`
+      : firstMinimum > 0
+        ? `Sign in · First paid order ₹${firstMinimum.toLocaleString('en-IN')}+ earns ${rewardDiscount}`
+        : `Sign in · Complete your first paid order to earn ${rewardDiscount}`;
+  const publicCouponAnnouncement = activeCoupons.find((coupon) => !coupon.accountSpecific);
+  const accountCouponAnnouncement = activeCoupons.find((coupon) => coupon.accountSpecific);
+
   const announcements = [
+    { text: rewardAnnouncement, Icon: Sparkles },
+    ...(publicCouponAnnouncement
+      ? [{ text: `Public coupon: ${couponLabel(publicCouponAnnouncement)} · Code ${publicCouponAnnouncement.code}${publicCouponAnnouncement.minOrderAmount > 0 ? ` · Min ₹${publicCouponAnnouncement.minOrderAmount}` : ' · No minimum'}`, Icon: Sparkles }]
+      : []),
+    ...(accountCouponAnnouncement
+      ? [{ text: `Personal coupon available in your account: ${couponLabel(accountCouponAnnouncement)} · Code ${accountCouponAnnouncement.code}`, Icon: UserRound }]
+      : []),
     { text: 'Free delivery on orders above ₹2999', Icon: Truck },
     { text: '🏢 Looking for B2B / Wholesale supply? Visit Corporate Site', Icon: Building2 },
     { text: '100% Plant-Based Essentials', Icon: Leaf },

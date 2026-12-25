@@ -64,6 +64,7 @@ function publicCoupon(coupon) {
     minOrderAmount: coupon.minOrderAmount || 0,
     maxDiscount: coupon.maxDiscount || 0,
     expiresAt: coupon.expiresAt || null,
+    accountSpecific: (coupon.ownerIds || []).length > 0,
   };
 }
 

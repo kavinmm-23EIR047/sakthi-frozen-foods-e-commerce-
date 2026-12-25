@@ -14,6 +14,17 @@ const couponSchema = new mongoose.Schema(
     isPublic: { type: Boolean, default: true },
     kind: { type: String, enum: ['general', 'first-order-reward'], default: 'general' },
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    ownerIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    reservations: [{
+      user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+      reservedAt: { type: Date, default: Date.now },
+    }],
+    redemptions: [{
+      user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+      redeemedAt: { type: Date, default: Date.now },
+    }],
     sourceOrder: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
     reservedOrder: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },
     redeemedOrder: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', default: null },

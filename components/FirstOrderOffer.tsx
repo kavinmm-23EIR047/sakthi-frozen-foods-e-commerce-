@@ -76,6 +76,10 @@ export default function FirstOrderOffer() {
     statusText = firstMinimum && firstMinimum > 0
       ? `Sign in and complete a first paid order of at least ₹${firstMinimum.toLocaleString('en-IN')} to unlock this coupon.`
       : 'Sign in and complete a qualifying first paid order to unlock this coupon.';
+  } else {
+    statusText = firstMinimum && firstMinimum > 0
+      ? `Complete a first paid order of at least ₹${firstMinimum.toLocaleString('en-IN')} to earn your personal coupon.`
+      : 'Complete your first paid order to earn your personal coupon.';
   }
 
   const handleOfferClick = () => {

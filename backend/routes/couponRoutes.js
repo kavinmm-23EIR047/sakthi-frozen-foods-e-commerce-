@@ -11,6 +11,7 @@ const router = express.Router();
 const generalCouponFilter = { $nor: [
   { kind: 'first-order-reward' },
   { owner: { $exists: true } },
+  { 'ownerIds.0': { $exists: true } },
   { sourceOrder: { $exists: true } },
   { code: /^NEXT-/i },
 ] };
@@ -19,6 +20,7 @@ function adminCoupon(coupon) {
   return {
     ...publicCoupon(coupon),
     productIds: (coupon.productIds || []).map(String),
+    ownerIds: (coupon.ownerIds || []).map(String),
     isActive: Boolean(coupon.isActive),
     isPublic: coupon.isPublic !== false,
     startsAt: coupon.startsAt || null,
@@ -32,6 +34,9 @@ function parseCouponBody(body = {}) {
   const discountType = body.discountType === 'flat' ? 'flat' : 'percentage';
   const discountValue = Number(body.discountValue);
   const appliesTo = body.appliesTo === 'selected' ? 'selected' : 'all';
+  const ownerIds = Array.isArray(body.ownerIds)
+    ? [...new Set(body.ownerIds.map(String).filter((id) => mongoose.isValidObjectId(id)))]
+    : [];
   const productIds = Array.isArray(body.productIds)
     ? [...new Set(body.productIds.map(String).filter((id) => mongoose.isValidObjectId(id)))]
     : [];
@@ -63,6 +68,7 @@ function parseCouponBody(body = {}) {
       maxDiscount: discountType === 'percentage' ? Math.max(0, Math.round(Number(body.maxDiscount) || 0)) : 0,
       isActive: body.isActive !== false,
       isPublic: body.isPublic !== false,
+      ownerIds,
       startsAt,
       expiresAt,
     },
@@ -70,9 +76,17 @@ function parseCouponBody(body = {}) {
 }
 
 // Public: live coupons that may be advertised on product cards.
-router.get('/active', async (req, res, next) => {
+router.get('/active', optionalProtect, async (req, res, next) => {
   try {
-    const coupons = await Coupon.find({ isActive: true, isPublic: { $ne: false }, ...generalCouponFilter }).lean();
+    const accountFilter = req.user
+      ? { $or: [{ ownerIds: { $exists: false } }, { ownerIds: { $size: 0 } }, { ownerIds: req.user._id }] }
+      : { $or: [{ ownerIds: { $exists: false } }, { ownerIds: { $size: 0 } }] };
+    const coupons = await Coupon.find({
+      isActive: true,
+      isPublic: { $ne: false },
+      kind: 'general',
+      ...accountFilter,
+    }).lean();
     const now = new Date();
     res.set('Cache-Control', 'public, max-age=60');
     res.json({ success: true, data: coupons.filter((c) => isCouponLive(c, now)).map(publicCoupon) });
@@ -212,7 +226,7 @@ router.put('/reward-settings', protect, admin, async (req, res, next) => {
 // Admin CRUD
 router.get('/', protect, admin, async (req, res, next) => {
   try {
-    const coupons = await Coupon.find(generalCouponFilter).sort({ createdAt: -1 }).lean();
+    const coupons = await Coupon.find({ kind: 'general' }).sort({ createdAt: -1 }).lean();
     res.json({ success: true, data: coupons.map(adminCoupon) });
   } catch (error) {
     next(error);
@@ -239,7 +253,7 @@ router.put('/:id', protect, admin, async (req, res, next) => {
     if (parsed.error) return res.status(400).json({ success: false, error: parsed.error });
     const duplicate = await Coupon.exists({ code: parsed.data.code, _id: { $ne: req.params.id } });
     if (duplicate) return res.status(409).json({ success: false, error: 'A coupon with this code already exists' });
-    const coupon = await Coupon.findOneAndUpdate({ _id: req.params.id, ...generalCouponFilter }, parsed.data, { new: true, runValidators: true }).lean();
+    const coupon = await Coupon.findOneAndUpdate({ _id: req.params.id, kind: 'general' }, parsed.data, { new: true, runValidators: true }).lean();
     if (!coupon) return res.status(404).json({ success: false, error: 'Coupon not found' });
     res.json({ success: true, data: adminCoupon(coupon) });
   } catch (error) {
@@ -250,7 +264,7 @@ router.put('/:id', protect, admin, async (req, res, next) => {
 router.delete('/:id', protect, admin, async (req, res, next) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ success: false, error: 'Invalid coupon id' });
-    const coupon = await Coupon.findOneAndDelete({ _id: req.params.id, ...generalCouponFilter }).lean();
+    const coupon = await Coupon.findOneAndDelete({ _id: req.params.id, kind: 'general' }).lean();
     if (!coupon) return res.status(404).json({ success: false, error: 'Coupon not found' });
     res.json({ success: true });
   } catch (error) {

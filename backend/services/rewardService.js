@@ -17,7 +17,7 @@ const DEFAULT_SETTINGS = Object.freeze({
 
 function isPersonalCoupon(coupon) {
   return Boolean(coupon && (
-    coupon.kind === 'first-order-reward' || coupon.owner || coupon.sourceOrder || /^NEXT-/i.test(String(coupon.code || ''))
+    coupon.kind === 'first-order-reward' || coupon.owner || (coupon.ownerIds && coupon.ownerIds.length > 0) || coupon.sourceOrder || /^NEXT-/i.test(String(coupon.code || ''))
   ));
 }
 
@@ -39,6 +39,29 @@ async function getRewardSettings() {
 // A reward is held while payment is pending and consumed when payment succeeds.
 async function personalCouponError(coupon, userId) {
   if (!isPersonalCoupon(coupon)) return '';
+  if (coupon.ownerIds && coupon.ownerIds.length > 0) {
+    if (!userId || !coupon.ownerIds.some((id) => String(id) === String(userId))) {
+      return 'This coupon is assigned to other customer accounts';
+    }
+    if ((coupon.redemptions || []).some((entry) => String(entry.user) === String(userId))) {
+      return 'This personal coupon has already been used';
+    }
+    const reservation = (coupon.reservations || []).find((entry) => String(entry.user) === String(userId));
+    if (!reservation) return '';
+    const order = await Order.findById(reservation.order).select('paymentStatus status').lean();
+    if (order?.paymentStatus === 'Paid') {
+      await Coupon.updateOne({ _id: coupon._id, 'reservations.order': reservation.order }, {
+        $pull: { reservations: { order: reservation.order, user: userId } },
+        $push: { redemptions: { user: userId, order: reservation.order, redeemedAt: new Date() } },
+      });
+      return 'This personal coupon has already been used';
+    }
+    if (!order || order.paymentStatus === 'Failed' || order.status === 'Cancelled' || order.status === 'Payment Failed') {
+      await Coupon.updateOne({ _id: coupon._id }, { $pull: { reservations: { order: reservation.order, user: userId } } });
+      return '';
+    }
+    return 'This personal coupon is already attached to a pending order';
+  }
   let ownerId = coupon.owner;
   if (!ownerId && coupon.sourceOrder) {
     const sourceOrder = await Order.findById(coupon.sourceOrder).select('user').lean();
@@ -74,6 +97,19 @@ async function reservePersonalCoupon(coupon, userId, orderId) {
   if (!isPersonalCoupon(coupon)) return true;
   const error = await personalCouponError(coupon, userId);
   if (error) return false;
+  if (coupon.ownerIds && coupon.ownerIds.length > 0) {
+    if (!coupon.ownerIds.some((id) => String(id) === String(userId))) return false;
+    if ((coupon.reservations || []).some((entry) => String(entry.user) === String(userId))) return false;
+    if ((coupon.redemptions || []).some((entry) => String(entry.user) === String(userId))) return false;
+    const reserved = await Coupon.findOneAndUpdate({
+      _id: coupon._id,
+      ownerIds: userId,
+      'reservations.user': { $ne: userId },
+      'redemptions.user': { $ne: userId },
+      isActive: true,
+    }, { $push: { reservations: { user: userId, order: orderId, reservedAt: new Date() } } }, { new: true });
+    return Boolean(reserved);
+  }
   const reserved = await Coupon.findOneAndUpdate({
     _id: coupon._id, owner: userId,
     reservedOrder: null, redeemedOrder: null, isActive: true,
@@ -83,6 +119,7 @@ async function reservePersonalCoupon(coupon, userId, orderId) {
 
 async function releasePersonalCoupon(orderId) {
   await Coupon.updateOne({ reservedOrder: orderId, $or: [{ kind: 'first-order-reward' }, { owner: { $exists: true } }, { code: /^NEXT-/i }] }, { $set: { reservedOrder: null } });
+  await Coupon.updateMany({ 'reservations.order': orderId }, { $pull: { reservations: { order: orderId } } });
 }
 
 async function issueFirstOrderReward(order) {
@@ -146,6 +183,16 @@ async function processPaidOrder(order) {
   await Coupon.updateOne({ reservedOrder: order._id, $or: [{ kind: 'first-order-reward' }, { owner: { $exists: true } }, { code: /^NEXT-/i }] }, {
     $set: { redeemedOrder: order._id, reservedOrder: null },
   });
+  const assignedCoupons = await Coupon.find({ 'reservations.order': order._id, 'ownerIds.0': { $exists: true } }).lean();
+  for (const coupon of assignedCoupons) {
+    const reservation = (coupon.reservations || []).find((entry) => String(entry.order) === String(order._id));
+    if (reservation) {
+      await Coupon.updateOne({ _id: coupon._id, 'reservations.order': order._id }, {
+        $pull: { reservations: { order: order._id } },
+        $push: { redemptions: { user: reservation.user, order: order._id, redeemedAt: new Date() } },
+      });
+    }
+  }
   if (!order.user || !order.rewardProgramTracked || order.rewardProcessedAt) return;
 
   const first = await Order.findOne({ user: order.user, paymentStatus: 'Paid', status: { $ne: 'Cancelled' } })

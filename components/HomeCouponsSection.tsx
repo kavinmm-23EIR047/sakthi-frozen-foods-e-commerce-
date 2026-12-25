@@ -3,9 +3,12 @@
 import Link from 'next/link';
 import { ArrowRight, TicketPercent } from 'lucide-react';
 import { couponLabel, savePendingCoupon, useActiveCoupons, type CouponType } from '@/lib/coupons';
+import { useAuth } from '@/context/AuthContext';
 
 function CouponCard({ coupon }: { coupon: CouponType }) {
+  const { user } = useAuth();
   const useCoupon = () => savePendingCoupon(coupon.code);
+  const isAccountCoupon = coupon.accountSpecific === true;
 
   return (
     <article className="flex min-w-[255px] flex-1 flex-col justify-between rounded-2xl border border-[#E8D8C9] bg-white p-4 shadow-xs sm:min-w-0">
@@ -16,7 +19,9 @@ function CouponCard({ coupon }: { coupon: CouponType }) {
               <TicketPercent className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-[11px] font-black uppercase tracking-wider text-[#7A3410]">Available coupon</p>
+              <p className="truncate text-[11px] font-black uppercase tracking-wider text-[#7A3410]">
+                {isAccountCoupon ? 'Personal account coupon' : 'Available coupon'}
+              </p>
               <p className="mt-0.5 text-lg font-black leading-tight text-[#1E201D]">{couponLabel(coupon)}</p>
             </div>
           </div>
@@ -48,6 +53,7 @@ function CouponCard({ coupon }: { coupon: CouponType }) {
 }
 
 export default function HomeCouponsSection() {
+  const { user, loading: authLoading } = useAuth();
   const coupons = useActiveCoupons();
 
   if (coupons.length === 0) return null;
@@ -61,7 +67,13 @@ export default function HomeCouponsSection() {
             <h2 id="home-coupons-heading" className="mt-1 text-xl font-black tracking-tight text-[#1E201D] sm:text-2xl">
               Available coupons
             </h2>
-            <p className="mt-1 text-xs font-medium text-[#61665D] sm:text-sm">Use a live offer from our backend on your next order.</p>
+            <p className="mt-1 text-xs font-medium text-[#61665D] sm:text-sm">
+              {authLoading
+                ? 'Checking coupon eligibility for your account.'
+                : user
+                  ? 'Public offers are available to everyone. Personal coupons below are assigned to your signed-in account.'
+                  : 'Public offers are available without signing in. Personal account coupons require sign-in.'}
+            </p>
           </div>
           <Link href="/shop" className="inline-flex items-center gap-1 text-xs font-black text-[#50563D] hover:text-[#3D422E]">
             Shop all products <ArrowRight className="h-3.5 w-3.5" />
