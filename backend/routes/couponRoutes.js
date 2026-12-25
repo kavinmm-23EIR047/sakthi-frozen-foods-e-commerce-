@@ -145,6 +145,27 @@ router.post('/mine/read', protect, async (req, res, next) => {
   }
 });
 
+router.get('/reward-settings/public', async (req, res, next) => {
+  try {
+    const settings = await getRewardSettings();
+    res.set('Cache-Control', 'public, max-age=60');
+    res.json({
+      success: true,
+      data: {
+        enabled: settings.enabled,
+        discountType: settings.discountType,
+        discountValue: settings.discountValue,
+        maxDiscount: settings.maxDiscount,
+        firstOrderMinAmount: settings.firstOrderMinAmount,
+        minOrderAmount: settings.minOrderAmount,
+        validityDays: settings.validityDays,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/reward-settings', protect, admin, async (req, res, next) => {
   try {
     res.json({ success: true, data: await getRewardSettings() });
@@ -158,16 +179,29 @@ router.put('/reward-settings', protect, admin, async (req, res, next) => {
     const { enabled, discountType } = req.body || {};
     const discountValue = Number(req.body?.discountValue);
     const maxDiscount = Number(req.body?.maxDiscount);
+    const firstOrderMinAmount = Number(req.body?.firstOrderMinAmount);
     const minOrderAmount = Number(req.body?.minOrderAmount);
     const validityDays = Number(req.body?.validityDays);
+    if (req.body && req.body.firstOrderMinAmount === undefined) {
+      return res.status(400).json({ success: false, error: 'Enter the minimum first-order amount' });
+    }
     if (typeof enabled !== 'boolean' || !['percentage', 'flat'].includes(discountType) ||
         !Number.isFinite(discountValue) || discountValue < 1 || (discountType === 'percentage' && discountValue > 90) ||
         !Number.isFinite(maxDiscount) || maxDiscount < 0 || !Number.isFinite(minOrderAmount) || minOrderAmount < 0 ||
+        !Number.isFinite(firstOrderMinAmount) || firstOrderMinAmount < 0 ||
         !Number.isInteger(validityDays) || validityDays < 1 || validityDays > 365) {
       return res.status(400).json({ success: false, error: 'Enter valid reward settings' });
     }
     const settings = await RewardSettings.findOneAndUpdate({ key: 'first-order' }, {
-      $set: { enabled, discountType, discountValue, maxDiscount: discountType === 'percentage' ? maxDiscount : 0, minOrderAmount, validityDays },
+      $set: {
+        enabled,
+        discountType,
+        discountValue,
+        maxDiscount: discountType === 'percentage' ? maxDiscount : 0,
+        firstOrderMinAmount,
+        minOrderAmount,
+        validityDays,
+      },
     }, { upsert: true, new: true, runValidators: true }).lean();
     res.json({ success: true, data: settings });
   } catch (error) {

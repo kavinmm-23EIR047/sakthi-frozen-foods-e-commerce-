@@ -107,14 +107,25 @@ test('general coupons and personal first-order rewards follow the checkout and a
     .send({ code: 'GENERAL10', discountType: 'percentage', discountValue: 10, appliesTo: 'all' });
   assert.equal(general.status, 201);
   const settings = await request(app).put('/api/coupons/reward-settings').set('Authorization', adminAuth)
-    .send({ enabled: true, discountType: 'percentage', discountValue: 15, maxDiscount: 80, minOrderAmount: 0, validityDays: 30 });
+    .send({ enabled: true, discountType: 'percentage', discountValue: 15, maxDiscount: 80, firstOrderMinAmount: 3000, minOrderAmount: 0, validityDays: 30 });
   assert.equal(settings.status, 200);
+
+  const lowCustomer = await createAccount('low-first-order@example.com');
+  const lowFirst = await Order.create({
+    orderNumber: 'SKT-REWARD-LOW-FIRST', user: lowCustomer.user._id,
+    customerName: lowCustomer.user.name, customerEmail: lowCustomer.user.email, customerPhone: lowCustomer.user.phone,
+    shippingAddress: 'Address', items: [{ productId: item.id, name: item.name, weight: item.weight, price: item.price, quantity: 1 }],
+    subtotal: 180, totalAmount: 180, paymentStatus: 'Paid', status: 'Confirmed',
+    paymentVerifiedAt: new Date(), rewardProgramTracked: true,
+  });
+  await processPaidOrder(lowFirst);
+  assert.equal((await request(app).get('/api/coupons/mine').set('Authorization', `Bearer ${lowCustomer.token}`)).body.data, null);
 
   const first = await Order.create({
     orderNumber: 'SKT-REWARD-FIRST', user: customer.user._id,
     customerName: customer.user.name, customerEmail: customer.user.email, customerPhone: customer.user.phone,
     shippingAddress: 'Address', items: [{ productId: item.id, name: item.name, weight: item.weight, price: item.price, quantity: 1 }],
-    totalAmount: 180, paymentStatus: 'Pending', status: 'Awaiting Payment',
+    subtotal: 3000, totalAmount: 3000, paymentStatus: 'Pending', status: 'Awaiting Payment',
     razorpayOrderId: 'first_reward_gateway', rewardProgramTracked: true,
   });
   const previousPaymentOrder = razorpayMock.payment.order_id;

@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   discountType: 'percentage',
   discountValue: 5,
   maxDiscount: 0,
+  firstOrderMinAmount: 3000,
   minOrderAmount: 3000,
   validityDays: 30,
 });
@@ -27,6 +28,9 @@ async function getRewardSettings() {
     discountType: settings.discountType,
     discountValue: settings.discountValue,
     maxDiscount: settings.maxDiscount,
+    firstOrderMinAmount: Number.isFinite(Number(settings.firstOrderMinAmount))
+      ? Math.max(0, Number(settings.firstOrderMinAmount))
+      : DEFAULT_SETTINGS.firstOrderMinAmount,
     minOrderAmount: settings.minOrderAmount,
     validityDays: settings.validityDays,
   } : { ...DEFAULT_SETTINGS };
@@ -84,6 +88,12 @@ async function releasePersonalCoupon(orderId) {
 async function issueFirstOrderReward(order) {
   const settings = await getRewardSettings();
   if (!settings.enabled) return;
+  const firstOrderAmount = Number(order.subtotal) > 0
+    ? Number(order.subtotal)
+    : Number(order.items?.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0)) ||
+      Number(order.totalAmount) ||
+      0;
+  if (settings.firstOrderMinAmount > 0 && firstOrderAmount < settings.firstOrderMinAmount) return;
   const user = await User.findById(order.user).select('name email').lean();
   if (!user) return;
 

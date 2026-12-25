@@ -9,6 +9,7 @@ type Settings = {
   discountType: 'percentage' | 'flat';
   discountValue: number;
   maxDiscount: number;
+  firstOrderMinAmount: number;
   minOrderAmount: number;
   validityDays: number;
 };
@@ -42,7 +43,7 @@ export default function RewardSettingsManager() {
   return (
     <section className="rounded-2xl border border-[#656B4F]/25 bg-[#F4F8F0] p-4 sm:p-5">
       <h3 className="flex items-center gap-2 text-base font-black text-[#1E201D]"><Gift className="h-5 w-5 text-[#656B4F]" /> First order reward</h3>
-      <p className="mt-1 text-xs font-semibold text-[#52574E]">Automatically email a unique coupon after a customer’s first paid order. Changes apply to future rewards.</p>
+      <p className="mt-1 text-xs font-semibold text-[#52574E]">Automatically email a unique coupon after a qualifying first paid order. Set either minimum to 0 for no limit.</p>
       {settings && (
         <form onSubmit={save} className="mt-4 space-y-3">
           <label className="flex items-center gap-2 text-sm font-bold text-[#1E201D]">
@@ -60,7 +61,10 @@ export default function RewardSettingsManager() {
             {settings.discountType === 'percentage' && <label className="text-xs font-bold">Maximum discount ₹ (0 for no cap)
               <input required type="number" min="0" step="0.01" className={input} value={settings.maxDiscount} onChange={(e) => setSettings({ ...settings, maxDiscount: Number(e.target.value) })} />
             </label>}
-            <label className="text-xs font-bold">Minimum order ₹
+            <label className="text-xs font-bold">Minimum first order ₹ (0 for any amount)
+              <input required type="number" min="0" step="1" className={input} value={settings.firstOrderMinAmount} onChange={(e) => setSettings({ ...settings, firstOrderMinAmount: Number(e.target.value) })} />
+            </label>
+            <label className="text-xs font-bold">Minimum second-order coupon purchase ₹ (0 for any amount)
               <input required type="number" min="0" step="1" className={input} value={settings.minOrderAmount} onChange={(e) => setSettings({ ...settings, minOrderAmount: Number(e.target.value) })} />
             </label>
             <label className="text-xs font-bold">Valid for days

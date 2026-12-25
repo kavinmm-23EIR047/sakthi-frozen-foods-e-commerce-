@@ -1,24 +1,55 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Clock3, Sparkles, TicketPercent } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { savePendingCoupon } from '@/lib/coupons';
 import { usePersonalReward } from '@/lib/personalRewards';
+import { fetchApi } from '@/lib/apiConfig';
 
-const OFFER_DISCOUNT = '5%';
-const OFFER_MINIMUM = 3000;
+type PublicRewardSettings = {
+  enabled: boolean;
+  discountType: 'percentage' | 'flat';
+  discountValue: number;
+  maxDiscount: number;
+  firstOrderMinAmount: number;
+  minOrderAmount: number;
+  validityDays: number;
+};
 
 export default function FirstOrderOffer() {
   const { user, loading: authLoading } = useAuth();
   const { cart } = useCart();
   const { reward } = usePersonalReward();
+  const [settings, setSettings] = useState<PublicRewardSettings | null>(null);
+
+  useEffect(() => {
+    void fetchApi<PublicRewardSettings>('/coupons/reward-settings/public').then((res) => {
+      if (res.success && res.data) setSettings(res.data);
+    });
+  }, []);
 
   const isEligible = reward?.status === 'available';
   const isPreparing = reward?.status === 'pending';
   const isUnavailable = reward?.status === 'used' || reward?.status === 'expired';
   const offerHref = isEligible && cart.length > 0 ? '/cart' : '/shop';
+  const discountText = reward
+    ? reward.discountType === 'percentage' ? `${reward.discountValue}%` : `₹${reward.discountValue}`
+    : settings
+      ? settings.discountType === 'percentage' ? `${settings.discountValue}%` : `₹${settings.discountValue}`
+      : '5%';
+  const firstMinimum = settings?.firstOrderMinAmount;
+  const firstMinimumText = firstMinimum && firstMinimum > 0
+    ? `Minimum first purchase ₹${firstMinimum.toLocaleString('en-IN')}`
+    : 'Any first paid order';
+  const redemptionMinimum = reward?.minOrderAmount !== undefined
+    ? reward.minOrderAmount
+    : settings?.minOrderAmount;
+  const redemptionMinimumText = redemptionMinimum && redemptionMinimum > 0
+    ? `second order of ₹${redemptionMinimum.toLocaleString('en-IN')} or more`
+    : 'any second-order amount';
 
   let statusLabel = 'Not eligible yet';
   let statusText = 'Order now and complete your first paid order to unlock this coupon.';
@@ -30,7 +61,9 @@ export default function FirstOrderOffer() {
     StatusIcon = Clock3;
   } else if (isEligible) {
     statusLabel = 'Eligible';
-    statusText = 'Your personal coupon is ready. Apply it at checkout on an order of ₹3,000 or more.';
+    statusText = redemptionMinimum && redemptionMinimum > 0
+      ? `Your personal coupon is ready. Apply it at checkout on an order of ₹${redemptionMinimum.toLocaleString('en-IN')} or more.`
+      : 'Your personal coupon is ready. It can be applied to any second-order amount.';
     StatusIcon = CheckCircle2;
   } else if (isPreparing) {
     statusLabel = 'Preparing your coupon';
@@ -64,10 +97,10 @@ export default function FirstOrderOffer() {
             </span>
           </div>
           <p className="mt-1 text-sm font-black leading-tight text-[#1E201D] sm:text-base">
-            Place your first paid order, unlock {OFFER_DISCOUNT} off next time
+            {firstMinimumText}, unlock {discountText} off on {redemptionMinimumText}
           </p>
           <p className="mt-0.5 text-[10px] font-bold text-[#7A5A45] sm:text-[11px]">
-            Minimum purchase ₹{OFFER_MINIMUM.toLocaleString('en-IN')} · One-time personal coupon
+            {firstMinimumText} · Coupon works on {redemptionMinimumText} · One-time personal coupon
           </p>
           <p className="mt-1 text-[10px] font-medium leading-relaxed text-[#61665D] sm:text-[11px]">{statusText}</p>
         </div>
