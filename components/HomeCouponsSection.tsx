@@ -11,7 +11,7 @@ function CouponCard({ coupon }: { coupon: CouponType }) {
   const isAccountCoupon = coupon.accountSpecific === true;
 
   return (
-    <article className="flex min-w-[255px] flex-1 flex-col justify-between rounded-2xl border border-[#E8D8C9] bg-white p-4 shadow-xs sm:min-w-0">
+    <article className="flex w-[255px] max-w-[calc(100vw-3rem)] shrink-0 flex-col justify-between rounded-2xl border border-[#E8D8C9] bg-white p-3 shadow-xs sm:w-auto sm:min-w-0 sm:p-4">
       <div>
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
@@ -62,7 +62,7 @@ export default function HomeCouponsSection() {
     <section className="site-shell py-5 sm:py-7" aria-labelledby="home-coupons-heading">
       <div className="rounded-[28px] border border-[#DCE7D5] bg-[#F3F8EE] p-4 sm:p-6">
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#656B4F]">Fresh savings from Sakthi Frozen</p>
             <h2 id="home-coupons-heading" className="mt-1 text-xl font-black tracking-tight text-[#1E201D] sm:text-2xl">
               Available coupons

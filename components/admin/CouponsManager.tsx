@@ -361,7 +361,7 @@ export default function CouponsManager({ products }: { products: ProductType[] }
           <form
             onSubmit={handleSave}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+            className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:max-h-[88vh] sm:rounded-3xl"
           >
             <div className="flex items-center justify-between border-b border-[#4F534C]/15 px-5 py-4">
               <h3 className="flex items-center gap-2 text-base font-black text-[#1E201D]">
@@ -373,7 +373,7 @@ export default function CouponsManager({ products }: { products: ProductType[] }
               </button>
             </div>
 
-            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+            <div className="flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls}>Coupon code *</label>
@@ -534,7 +534,7 @@ export default function CouponsManager({ products }: { products: ProductType[] }
                         .map((customer) => {
                           const checked = form.ownerIds.includes(customer.id);
                           return (
-                            <label key={customer.id} className={`flex cursor-pointer items-center gap-3 px-3 py-2 text-xs ${checked ? 'bg-[#F4F8F0]' : 'hover:bg-stone-50'}`}>
+                            <label key={customer.id} className={`flex cursor-pointer items-start gap-3 px-2 py-2 text-xs sm:items-center sm:px-3 ${checked ? 'bg-[#F4F8F0]' : 'hover:bg-stone-50'}`}>
                               <input
                                 type="checkbox"
                                 checked={checked}
@@ -550,7 +550,7 @@ export default function CouponsManager({ products }: { products: ProductType[] }
                                 <span className="block truncate font-bold text-[#1E201D]">{customer.name}</span>
                                 <span className="block truncate text-[10px] text-[#61665D]">{customer.email} · {customer.phone}</span>
                               </span>
-                              <span className="shrink-0 text-right text-[10px] font-bold text-[#50563D]">
+                              <span className="max-w-[88px] shrink-0 text-right text-[9px] font-bold leading-tight text-[#50563D] sm:max-w-none sm:text-[10px]">
                                 {customer.totalOrders} orders<br />₹{customer.totalSpent.toLocaleString('en-IN')} spent
                               </span>
                             </label>
@@ -567,7 +567,7 @@ export default function CouponsManager({ products }: { products: ProductType[] }
               {formError && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">{formError}</p>}
             </div>
 
-            <div className="flex gap-2 border-t border-[#4F534C]/15 px-5 py-3">
+            <div className="flex gap-2 border-t border-[#4F534C]/15 px-3 py-3 sm:px-5">
               <button type="button" onClick={() => setModalOpen(false)} className="flex-1 rounded-xl border border-stone-300 py-2.5 text-sm font-bold text-stone-700 hover:bg-stone-50 sm:flex-none sm:px-5">
                 Cancel
               </button>

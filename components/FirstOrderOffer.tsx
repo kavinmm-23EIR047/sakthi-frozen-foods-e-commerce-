@@ -102,7 +102,7 @@ export default function FirstOrderOffer() {
               {statusLabel}
             </span>
           </div>
-          <p className="mt-1 text-sm font-black leading-tight text-[#1E201D] sm:text-base">
+          <p className="mt-1 break-words text-sm font-black leading-tight text-[#1E201D] sm:text-base">
             {firstMinimumText} to unlock {discountText} off on your next order
           </p>
           <p className="mt-0.5 text-[10px] font-bold text-[#7A5A45] sm:text-[11px]">
