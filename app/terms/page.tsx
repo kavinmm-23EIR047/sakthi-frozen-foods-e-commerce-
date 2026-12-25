@@ -168,7 +168,7 @@ export default function TermsPage() {
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2">
                 <p className="font-bold text-amber-900 text-xs uppercase tracking-wider">Delivery Areas &amp; Timelines</p>
                 <ul className="list-disc pl-5 space-y-2 text-stone-700">
-                  <li><strong>Coimbatore City &amp; Suburbs (within 25 km):</strong> Same-day or next-business-day delivery. Delivery fee calculated at ₹10/km (minimum ₹40).</li>
+                  <li><strong>Coimbatore City &amp; Suburbs (within 25 km):</strong> Same-day or next-business-day delivery. Delivery fee calculated at ₹12/km (minimum ₹40).</li>
                   <li><strong>Tamil Nadu — Key Districts</strong> (Salem, Erode, Tiruppur, Madurai, Chennai, Trichy, etc.): Dispatched via priority express cold-chain courier within <strong>24–48 hours</strong> of order confirmation. Fixed delivery rates apply per destination.</li>
                   <li><strong>Other States:</strong> Currently not serviceable. We ship exclusively within Tamil Nadu and selected districts.</li>
                 </ul>

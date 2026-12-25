@@ -1201,7 +1201,7 @@ export default function CheckoutPage() {
                         FREE delivery applied for orders over ₹2999!
                       </span>
                     ) : deliveryCalc.mode === 'BIKE' ? (
-                      'Coimbatore rate: ₹10 per km from Sakthi Frozen store (min ₹40, max ₹250)'
+                      'Coimbatore rate: ₹12 per km from Sakthi Frozen store (min ₹40, max ₹250)'
                     ) : (
                       `Dispatched via reliable ${deliveryCalc.mode === 'BUS' ? 'bus' : 'travels'} parcel service to the destination office`
                     )}

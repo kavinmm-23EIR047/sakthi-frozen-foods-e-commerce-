@@ -251,7 +251,7 @@ export default function CartPage() {
                 </div>
 
                 <p className="mt-3 rounded-lg bg-[#F4F8F0] px-3 py-2 text-[11px] leading-relaxed text-[#59604F]">
-                  Coimbatore local delivery is ₹10/km (min ₹40). Other listed cities have fixed rates, shown once you pick a destination.
+                  Coimbatore local delivery is ₹12/km (min ₹40). Other listed cities have fixed rates, shown once you pick a destination.
                 </p>
 
                 <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#4F534C]/15 px-3 py-2.5 text-xs font-bold">

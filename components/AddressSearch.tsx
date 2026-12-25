@@ -528,7 +528,7 @@ export default function AddressSearch({
 
       <p className="mt-3 flex items-center gap-1.5 border-t border-[#656B4F]/10 pt-2.5 text-[11px] font-medium text-[#5A6355]">
         <Navigation className="h-3 w-3 shrink-0 text-[#656B4F]" />
-        Bike delivery from Koundampalayam · ₹10/km (min ₹40, max ₹250) · Free over ₹2999
+        Bike delivery from Koundampalayam · ₹12/km (min ₹40, max ₹250) · Free over ₹2999
       </p>
     </div>
   );

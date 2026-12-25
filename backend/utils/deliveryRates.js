@@ -100,7 +100,7 @@ function calculateDistanceKm(lat1, lon1, lat2, lon2) {
 
 function calculateCoimbatoreBikeFee(distanceKm) {
   if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 40;
-  return Math.min(250, Math.max(40, Math.ceil(distanceKm) * 10));
+  return Math.min(250, Math.max(40, Math.ceil(distanceKm) * 12));
 }
 
 function matchZoneFromText(text, state) {

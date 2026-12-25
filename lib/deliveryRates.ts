@@ -142,7 +142,7 @@ export function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lo
 // Coimbatore local delivery: ₹10 per started kilometre, minimum ₹40, maximum ₹250.
 export function calculateCoimbatoreBikeFee(distanceKm: number): number {
   if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 40;
-  return Math.min(250, Math.max(40, Math.ceil(distanceKm) * 10));
+  return Math.min(250, Math.max(40, Math.ceil(distanceKm) * 12));
 }
 
 // Match Zone by city name, address text, or district
@@ -221,7 +221,7 @@ export function getDeliveryCalculation({
         zoneName: 'Coimbatore (Within 25 KM)',
         distanceKm: Number(dist.toFixed(1)),
         details: `Doorstep delivery (${dist.toFixed(1)} km from Sakthi Frozen store)`,
-        notes: '₹10 per km (₹40 minimum, ₹250 maximum)',
+        notes: '₹12 per km (₹40 minimum, ₹250 maximum)',
       };
     }
   }
