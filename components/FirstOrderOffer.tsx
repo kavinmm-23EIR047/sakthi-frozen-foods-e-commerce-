@@ -42,14 +42,14 @@ export default function FirstOrderOffer() {
       : '5%';
   const firstMinimum = settings?.firstOrderMinAmount;
   const firstMinimumText = firstMinimum && firstMinimum > 0
-    ? `Minimum first purchase ₹${firstMinimum.toLocaleString('en-IN')}`
-    : 'Any first paid order';
+    ? `Spend at least ₹${firstMinimum.toLocaleString('en-IN')} on your first paid order`
+    : 'Your first paid order can be of any amount';
   const redemptionMinimum = reward?.minOrderAmount !== undefined
     ? reward.minOrderAmount
     : settings?.minOrderAmount;
   const redemptionMinimumText = redemptionMinimum && redemptionMinimum > 0
-    ? `second order of ₹${redemptionMinimum.toLocaleString('en-IN')} or more`
-    : 'any second-order amount';
+    ? `minimum ₹${redemptionMinimum.toLocaleString('en-IN')}`
+    : 'no minimum';
 
   let statusLabel = 'Not eligible yet';
   let statusText = 'Order now and complete your first paid order to unlock this coupon.';
@@ -73,7 +73,9 @@ export default function FirstOrderOffer() {
     statusLabel = 'Not eligible';
     statusText = 'This one-time first-order reward has already been used or has expired.';
   } else if (!user) {
-    statusText = 'Sign in and place your first paid order to unlock this personal coupon.';
+    statusText = firstMinimum && firstMinimum > 0
+      ? `Sign in and complete a first paid order of at least ₹${firstMinimum.toLocaleString('en-IN')} to unlock this coupon.`
+      : 'Sign in and complete a qualifying first paid order to unlock this coupon.';
   }
 
   const handleOfferClick = () => {
@@ -97,10 +99,10 @@ export default function FirstOrderOffer() {
             </span>
           </div>
           <p className="mt-1 text-sm font-black leading-tight text-[#1E201D] sm:text-base">
-            {firstMinimumText}, unlock {discountText} off on {redemptionMinimumText}
+            {firstMinimumText} to unlock {discountText} off on your next order
           </p>
           <p className="mt-0.5 text-[10px] font-bold text-[#7A5A45] sm:text-[11px]">
-            {firstMinimumText} · Coupon works on {redemptionMinimumText} · One-time personal coupon
+            Second-order coupon limit: {redemptionMinimumText} · One-time personal coupon
           </p>
           <p className="mt-1 text-[10px] font-medium leading-relaxed text-[#61665D] sm:text-[11px]">{statusText}</p>
         </div>
